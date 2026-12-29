@@ -20,7 +20,9 @@ Le serveur et les tests utilisent Node.js 24 et ses modules intégrés, dont SQL
 node server.js
 ```
 
-Ouvrir http://127.0.0.1:8787 sur la machine hôte. Le terminal affiche une invitation aléatoire valable pour les inscriptions jusqu'au prochain redémarrage. Dans Arène → Se connecter, saisir un pseudo, un mot de passe de 10 caractères ou plus et l’invitation. Laisser l’invitation vide pour les connexions suivantes. Le pseudo initial reste l’identifiant de connexion même après un changement du nom affiché.
+Ouvrir http://127.0.0.1:8787 sur la machine hôte. Le site attend la vérification de la session avant d’afficher un personnage. Sans session valide, seul l’écran de connexion apparaît. Le mode solo reste disponible en ouvrant directement **index.html** ou la version autonome.
+
+À la première visite, choisir **Créer un compte sur invitation**, saisir un pseudo, un mot de passe de 10 caractères ou plus et le code d’invitation affiché dans le terminal. Ce code change à chaque démarrage sauf si l’hôte a défini `BRMC_INVITE`. Pour les visites suivantes, le pseudo initial et le mot de passe suffisent, même après un changement du nom affiché. Sur un appareil partagé, utiliser **Paramètres → Se déconnecter** après la partie.
 
 Les comptes en ligne démarrent séparément des sauvegardes locales. Un compte peut exporter son état en JSON pour le reprendre hors ligne. Le serveur refuse d’importer des sauvegardes créées par le navigateur.
 

@@ -29,7 +29,11 @@ async function setup(t,turnTime=45000){
 }
 test('Serveur privé, session, persistance, concurrence et filtrage des fichiers',async t=>{
   const {root,client}=await setup(t)
-  eq.equal((await fetch(root)).status,200)
+  for(const path of ['/','/index.html']){
+    const page=await fetch(root+path)
+    eq.equal(page.status,200)
+    eq.match(await page.text(),/<body data-online>/)
+  }
   eq.equal((await fetch(root+'/data/game.db')).status,404)
   eq.equal((await fetch(root+'/server.js')).status,404)
   eq.equal((await fetch(root+'/api/state').then(v=>v.json())).player,null)

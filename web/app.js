@@ -20,8 +20,10 @@ const logo=`<svg aria-hidden="true" viewBox="0 0 44 44" width="39" height="39"><
 const storeKey='brmc-v1', get=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}}
 let saving=true
 function save(key,value){try{localStorage.setItem(key,JSON.stringify(value))}catch{saving=false}}
-let player=get(storeKey,null)||G.create(), pref=get('prefs',{}),timer=get('brmc-clock',null)
-let view='home', today=G.day(),selected=today,zone=player.stage,pr,unit,flash,online=false,server=false,room=null,busy=false
+const online=document.body.hasAttribute('data-online')
+const clockKey=online?'brmc-online-clock':'brmc-clock'
+let player=null,pref=get('prefs',{}),timer=null
+let view='home',today=G.day(),selected=today,zone=0,pr,unit,flash,room=null,busy=false
 let tab='gear',selectedSlots=[],audioCtx
 const toasts=$('#toast')
 function toast(text){
@@ -178,7 +180,6 @@ function arena(){
       <section class="panel pad">${heading('Users','Jeu en ligne')}
       ${online?`<p>Duels amicaux et groupes de deux à quatre joueurs. Pour la coopération, ouvre le Monde et sélectionne « En groupe ».</p>
         <div class="row bot">${button('duel','Créer un duel','primary')}${button('join','Rejoindre','secondary')}</div>`:
-      server?`<p>Connecte ton personnage en ligne pour défier tes amis et explorer les paliers ensemble. Ta partie locale reste séparée.</p>${button('login','Se connecter','primary')}`:
       `<p>Le mode en ligne nécessite le serveur inclus dans les sources. Ouvre l’adresse de ton hôte pour rejoindre une partie. Ta sauvegarde solo reste ici.</p>${button('onlineHelp','Comment jouer en ligne ?','secondary')}`}
       </section></div>`
 }
@@ -213,6 +214,7 @@ function combat(b){
   </section>`
 }
 function render(){
+  if(!player)return
   document.body.classList.toggle('light',!!pref.light)
   const fight=hot||room?.fight||player.fight
   pr=G.progress(player,today);unit=G.hero(player)
@@ -303,7 +305,7 @@ function settings(){
     ${button('edit',ico('UserRoundPen')+'Personnaliser mon personnage','item')}
     ${button('export',ico('Download')+'Exporter ma sauvegarde','item')}
     ${!online?'<label class="item">'+ico('Upload')+'Importer une sauvegarde locale<input type="file" id="import" accept=".json" hidden></label>':''}
-    ${server?button(online?'disconnect':'login',ico('Cloud')+(online?'Revenir au mode local':'Compte en ligne'),'item'):''}
+    ${online?button('disconnect',ico('LogOut')+'Se déconnecter','item'):''}
     ${button('help',ico('CircleHelp')+'Guide de jeu','item')}
     <p>${online?'Compte en ligne · sauvegarde serveur':'Partie locale · sauvegardée sur ce navigateur'}<br>Journées en heure de Paris.</p></div>`)
   if($('#import'))$('#import').onchange=restore
@@ -393,11 +395,15 @@ async function restore(e){
 async function api(url,body){
   const res=await fetch('./api/'+url,{cache:'no-store',...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})})
   const result=await res.json()
-  if(!res.ok)throw Error(result.error||'Connexion impossible')
+  if(!res.ok)throw Object.assign(Error(result.error||'Connexion impossible'),{status:res.status})
   return result
 }
 function sync(data){
-  player=data.player;room=data.room;online=true
+  if(!player){
+    zone=data.player.stage
+    document.body.classList.toggle('auth',false)
+  }
+  player=data.player;room=data.room
   if(room)view='arena'
 }
 async function act(a,msg){
@@ -414,21 +420,42 @@ async function act(a,msg){
     }
     hide();render()
     if(a.type==='record'||a.type==='archive'){
-      if(timer?.id===a.id&&timer.date===a.date){timer=null;save('brmc-clock',null);render()}
+      if(timer?.id===a.id&&timer.date===a.date){timer=null;save(clockKey,null);render()}
       const xp=pr.realXP-old
       msg=(xp>0?'+':'')+xp+' XP'+(pr.lv>lv?' · Niveau '+pr.lv+' !':' · Journal mis à jour')
       tick(xp>0)
     }else if(a.type==='move')tick(false)
     if(msg)toast(msg)
     return true
-  }catch(e){if(dlg.open)alert(e.message);else toast(e.message);return false}
+  }catch(e){
+    if(e.status===401)login('Session expirée. Reconnecte-toi.')
+    else if(dlg.open)alert(e.message)
+    else toast(e.message)
+    return false
+  }
   finally{busy=false}
 }
-function login(){
-  modal('Compte en ligne',`<form id="login"><label>Pseudo<input name="name" maxlength="18" required autocomplete="username"></label>
-    <label>Mot de passe<input name="password" type="password" minlength="10" maxlength="128" required autocomplete="current-password"></label>
-    <label>Invitation pour créer un compte<input name="invite" placeholder="Laisser vide pour se connecter"></label>
-    <button class="primary">Continuer</button></form><p>Le mode en ligne possède sa propre sauvegarde.</p>`)
+function login(message='',signup=false){
+  hide()
+  player=room=hot=pr=unit=timer=series=hiddenMove=null
+  curtain=false;seat=0;selectedSlots=[]
+  selected=today=G.day();view='home';tab='gear'
+  topbar.innerHTML=''
+  toasts.classList.remove('up');toasts.textContent=''
+  document.body.classList.toggle('light',false)
+  document.body.classList.toggle('auth',true)
+  main.innerHTML=`<section class="panel access">
+    <div class="brand landscape land1">${logo}<span>SAO <i>/</i> <b>BRMC</b></span></div>
+    <form id="login" method="post">
+      <h1>${signup?'Créer un compte':'Connexion'}</h1>
+      <label>Pseudo<input name="name" maxlength="18" required autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+      <label>Mot de passe<input name="password" type="password" minlength="10" maxlength="128" required autocomplete="${signup?'new':'current'}-password" ${signup?'placeholder="10 caractères minimum"':''}></label>
+      ${signup?'<label>Code d’invitation<input name="invite" required autocomplete="off" autocapitalize="none" spellcheck="false"></label>':''}
+      <div id="authError" role="alert">${esc(message)}</div>
+      <button class="primary">${signup?'Créer mon compte':'Se connecter'} ${ico('ArrowRight')}</button>
+      ${signup?button('login','Déjà un compte ? Se connecter','subtle'):button('signup','Créer un compte sur invitation','subtle')}
+    </form>
+  </section>`
 }
 function requestJoin(){
   modal('Rejoindre un salon','<form id="join"><label>Code du salon<input name="code" required maxlength="8" autocomplete="off"></label><button class="primary">Rejoindre</button></form>')
@@ -442,21 +469,40 @@ function localMove(id){
 }
 document.addEventListener('submit',async e=>{
   e.preventDefault()
+  if(busy)return
   const f=e.target,v=Object.fromEntries(new FormData(f))
+  if(f.id==='login'){
+    busy=true
+    const submit=f.querySelector('.primary')
+    submit.disabled=true
+    $('#authError').textContent=''
+    try{
+      if(v.invite)v.invite=v.invite.trim()
+      if('invite' in v&&!v.invite)throw Error('Saisis ton code d’invitation.')
+      sync(await api('login',v))
+      if(get(clockKey,null))save(clockKey,null)
+      render()
+    }catch(err){
+      $('#authError').textContent=err instanceof TypeError||err instanceof SyntaxError?'Serveur indisponible. Réessaie dans un instant.':err.message
+    }finally{busy=false;submit.disabled=false}
+    return
+  }
+  if(!player)return
   if(f.id==='new')await act({type:'create',...v,group:+v.group,stat:+v.stat,icon:groups[v.group][1],target:+v.target,date:selected},'Quête ajoutée')
   if(f.id==='record')await act({type:'record',id:+f.dataset.id,amount:+v.amount,diff:+v.diff,quality:+v.quality,date:selected})
   if(f.id==='appearance')await act({type:'profile',name:v.name,avatar:+v.avatar,origin:v.origin?+v.origin:null},'Personnage enregistré')
   if(f.id==='join')await act({type:'join',code:v.code.trim().toUpperCase()})
-  if(f.id==='login'){
-    try{sync(await api('login',v));hide();render();toast('Connexion réussie')}
-    catch(e){alert(e.message)}
-  }
 })
 dlg.addEventListener('click',e=>{if(e.target===dlg&&e.offsetX<0)hide()})
 document.addEventListener('click',async e=>{
   const btn=e.target.closest('button[data-act]')
   if(!btn||busy)return
-  const key=btn.dataset.act,id=+btn.dataset.id,q=player.quests.find(a=>a.id===id)
+  const key=btn.dataset.act,id=+btn.dataset.id
+  if(!player){
+    if(key==='signup'||key==='login')login('',key==='signup')
+    return
+  }
+  const q=player.quests.find(a=>a.id===id)
   if(nav.some(n=>n[0]===key))return navigate(key)
   if(key==='dismiss')return hide()
   if(key==='sound'){pref.sound=!pref.sound;save('prefs',pref);tick();render();toast(pref.sound?'Son activé':'Son coupé');return}
@@ -474,7 +520,7 @@ document.addEventListener('click',async e=>{
         if(timer&&!confirm('Remplacer le chronomètre en cours ?'))return
         timer={id,date:selected,since:Date.now()};hide();toast('Chrono en cours · rouvre la quête pour l’arrêter')
       }
-      save('brmc-clock',timer);return render()
+      save(clockKey,timer);return render()
     case 'check':{
       const val=player.log[selected]?.[id]
       return act({type:'record',id,date:selected,amount:val?.amount>=q.target?0:q.target})
@@ -523,9 +569,15 @@ document.addEventListener('click',async e=>{
     }
     case 'reveal':curtain=false;return render()
     case 'move':if(hot)return localMove(id);return act({type:'move',id})
-    case 'login':return login()
-    case 'disconnect':await api('logout',{});location.reload();return
-    case 'onlineHelp':return modal('Jouer entre amis','<p>La version autonome permet le duel sur un seul écran. Pour jouer à distance, l’hôte lance le serveur Node fourni avec le projet, puis communique son adresse et le code d’invitation en privé.</p><p>Ouvre son adresse dans le navigateur, puis Arène → Se connecter. Utilise ensuite le code du salon de ton ami.</p>')
+    case 'disconnect':
+      busy=true
+      try{await api('logout',{});login()}
+      catch(err){
+        if(err.status===401)login()
+        else alert('Déconnexion impossible. Vérifie ta connexion et réessaie.')
+      }finally{busy=false}
+      return
+    case 'onlineHelp':return modal('Jouer entre amis','<p>La version autonome permet le duel sur un seul écran. Pour jouer à distance, l’hôte lance le serveur Node fourni avec le projet, puis communique son adresse et le code d’invitation en privé.</p><p>Ouvre son adresse et crée ton compte avec l’invitation. Dans Arène → Rejoindre, saisis le code du salon de ton ami.</p>')
     case 'join':return requestJoin()
     case 'launch':return act({type:'launch',staked:room.agree.every(Boolean)})
     case 'consent':{
@@ -539,27 +591,39 @@ document.addEventListener('click',async e=>{
   await act({type:key,id})
 })
 setInterval(()=>{
+  if(!player)return
   refreshTime()
   if(G.day()!==today&&!dlg.open){today=G.day();selected=today;render()}
 },1000)
+let polling=false
 async function poll(){
-  if(!server||busy||!online||hot||dlg.open||document.hidden)return
-  const before=player.revision
+  if(!player||busy||polling||document.hidden)return
+  const before=player
+  polling=true
   try{
     const data=await api('state')
-    if(!data.player){online=false;room=null;player=get(storeKey,null)||G.create();view='home';render();toast('Session expirée · retour au mode local');return}
-    if(!busy&&before===player.revision&&(data.player.revision!==before||JSON.stringify(room)!==JSON.stringify(data.room))){
+    if(busy||player!==before)return
+    if(!data.player)return login('Session expirée. Reconnecte-toi.')
+    if(!hot&&!dlg.open&&(data.player.revision!==before.revision||JSON.stringify(room)!==JSON.stringify(data.room))){
       sync(data);render()
     }
-  }catch{toast('Connexion au serveur interrompue')}
+  }catch{if(player===before)toast('Connexion au serveur interrompue')}
+  finally{polling=false}
 }
-if(!get(storeKey,null))save(storeKey,player)
-render()
-if(location.protocol.startsWith('http')){
+if(online){
+  // Rien du jeu n’est monté avant la confirmation d’une session par le serveur.
   api('state').then(data=>{
-    server=true
-    if(data.player)sync(data)
-    if(!dlg.open)render()
-    setInterval(poll,1800)
-  }).catch(()=>{})
+    if(!data.player)return login()
+    sync(data)
+    timer=get(clockKey,null)
+    render()
+  }).catch(()=>login('Serveur indisponible. Réessaie dans un instant.'))
+  setInterval(poll,1800)
+}else{
+  const local=get(storeKey,null)
+  player=local||G.create()
+  if(!local)save(storeKey,player)
+  timer=get(clockKey,null)
+  zone=player.stage
+  render()
 }

@@ -15,6 +15,9 @@ const lifetime=86400000*14
 const publicFiles=new Map(['index.html','web/style.css','web/app.js','web/catalog.js','web/core.js',
   'web/icons.js','web/fight.js','web/lucide-LICENSE.txt',...['sky','valley','items','heroes'].map(s=>'web/art/'+s+'.webp')]
   .map(path=>['/'+path,readFileSync(join(__dirname,path))]))
+// Seule la page servie par Node requiert un compte, même si l’API tarde à répondre.
+const index=publicFiles.get('/index.html').toString()
+publicFiles.set('/index.html',index.replace('<body>','<body data-online>'))
 const types={html:'text/html; charset=utf-8',webp:'image/webp',css:'text/css',js:'application/javascript',txt:'text/plain'}
 
 function startServer({file,invite,secure=false,turnTime=45000}){
@@ -202,6 +205,7 @@ function startServer({file,invite,secure=false,turnTime=45000}){
     res.setHeader('Referrer-Policy','no-referrer')
     res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
     if(req.method==='GET'&&publicFiles.has(path)){
+      if(!path.endsWith('.webp'))res.setHeader('Cache-Control','no-cache')
       res.writeHead(200,{'Content-Type':types[path.split('.').at(-1)]})
       res.end(publicFiles.get(path));return
     }

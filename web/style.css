@@ -40,6 +40,7 @@ button.primary,button.secondary,button.glass,button.subtle,.icon{justify-content
 .icon,.subtle{color:var(--muted)}
 .icon{width:34px;height:34px;border-radius:10px;flex-shrink:0}
 .shell,main{max-width:1228px;width:92%;margin:auto}
+#top:empty{display:none}
 #top{border-bottom:1px solid var(--line);background:var(--shade)}
 .shell{height:74px;justify-content:space-between}
 .brand{font-size:21px;font-weight:800;letter-spacing:1.2px;color:var(--text);white-space:nowrap}
@@ -309,3 +310,16 @@ input:not([type=file]),select,.search{background:var(--shade);padding:12px;borde
 .duel .heroes:last-child{transform:scaleX(-1)}
 .stake{padding:18px;border:1px solid var(--line);border-radius:14px;background:var(--shade);margin:18px 0}
 .stake p{font-size:14px}
+.auth{background:radial-gradient(ellipse at 50% 28%,#2d224c 0%,#131224 52%,var(--bg) 84%)}
+.auth main{display:grid;place-items:center;min-height:100svh;width:100%;padding:24px 16px}
+.access{width:min(100%,416px);border-color:#453960;box-shadow:0 24px 80px #09071880}
+.access .brand{height:116px;padding:0 8%;border:0;border-radius:0;font-size:21px;text-shadow:0 2px 6px #0e0e19}
+.access .brand:before{background-position-x:85%}
+.access .brand:after{background:linear-gradient(90deg,#0e0c24ed,#17133482 54%,transparent)}
+.access form{padding:26px 8% 20px}
+.access h1{font-size:25px;margin-bottom:4px}
+.access input{font-size:16px}
+.access .primary{padding:14px;margin-top:6px;font-size:16px}
+.access .subtle{padding:7px 0;color:var(--accent);white-space:normal}
+#authError{font-size:14px;color:#ff93a9}
+#authError:empty{display:none}

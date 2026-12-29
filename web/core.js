@@ -24,7 +24,7 @@ const Game = (A => {
       target:integer(o.target,1,o.unit==='min'?1440:9999),unit:o.unit,
       stat:integer(o.stat??groups[group][2][0],0,6)}
   }
-  function create(name='Shiro',date=day()){
+  function create(name='Aventurier',date=day()){
     const initial=[
       ['Lire un livre',0,'min',30,0],['Étudier le japonais',1,'min',20,2],
       ['Faire une promenade',2,'min',30,3],['Se brosser les dents',3,'fois',2,4],
