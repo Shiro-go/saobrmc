@@ -1,0 +1,250 @@
+'use strict'
+// Serveur facultatif pour un petit groupe. Un seul processus, aucune dépendance.
+const http = require('node:http')
+const {readFileSync,mkdirSync}=require('node:fs')
+const {join}=require('node:path')
+const {DatabaseSync}=require('node:sqlite')
+const {randomBytes,randomInt,scrypt,timingSafeEqual,createHash}=require('node:crypto')
+const derive=require('node:util').promisify(scrypt)
+const Game=require('./web/core')
+const Fight=require('./web/fight')
+const assert=Game.requireThat
+const secret=bytes=>randomBytes(bytes).toString('hex')
+const digest=s=>createHash('sha256').update(s).digest('hex')
+const lifetime=86400000*14
+const publicFiles=new Map(['index.html','web/style.css','web/app.js','web/catalog.js','web/core.js',
+  'web/icons.js','web/fight.js','web/lucide-LICENSE.txt',...['sky','valley','items','heroes'].map(s=>'web/art/'+s+'.webp')]
+  .map(path=>['/'+path,readFileSync(join(__dirname,path))]))
+const types={html:'text/html; charset=utf-8',webp:'image/webp',css:'text/css',js:'application/javascript',txt:'text/plain'}
+
+function startServer({file,invite,secure=false,turnTime=45000}){
+  assert(invite&&invite.length>=12,'Invitation trop courte')
+  const db=new DatabaseSync(file)
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    CREATE TABLE IF NOT EXISTS players(
+      id INTEGER PRIMARY KEY, login TEXT UNIQUE NOT NULL, salt TEXT NOT NULL, hash BLOB NOT NULL,
+      state TEXT NOT NULL, room TEXT);
+    CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, uid INTEGER, expires INTEGER);
+    CREATE TABLE IF NOT EXISTS rooms(code TEXT PRIMARY KEY, state TEXT NOT NULL);
+  `)
+  const sql=s=>db.prepare(s)
+  const read=id=>JSON.parse(sql('SELECT state FROM players WHERE id=?').get(id).state)
+  function write(id,player){
+    player.revision++
+    sql('UPDATE players SET state=? WHERE id=?').run(JSON.stringify(player),id)
+  }
+  function saveRoom(r){sql('INSERT OR REPLACE INTO rooms VALUES(?,?)').run(r.code,JSON.stringify(r))}
+  function current(id){return sql('SELECT room FROM players WHERE id=?').get(id).room}
+  function assign(id,code){sql('UPDATE players SET room=? WHERE id=?').run(code,id)}
+  function load(code){const row=sql('SELECT state FROM rooms WHERE code=?').get(code);return row?JSON.parse(row.state):null}
+
+  function stakes(r){
+    if(r.id!==-1||r.ids.length!==2)return [[],[]]
+    const players=r.ids.map(read)
+    return players.map((p,i)=>p.bag.filter(j=>j>=1&&j<=5&&!p.worn.includes(j)&&!players[1-i].bag.includes(j)))
+  }
+  function finish(r){
+    const b=r.fight
+    r.results=r.ids.map((id,i)=>{
+      const p=read(id),result=Fight.reward(p,b,i)
+      write(id,p)
+      return result
+    })
+    if(r.id===-1&&r.agree.every(Boolean)&&b.victor!==null){
+      const win=b.victor,lose=1-win,items=r.pool[lose]
+      const item=items[randomInt(items.length)]
+      const winner=read(r.ids[win]),loser=read(r.ids[lose])
+      assert(loser.bag.includes(item)&&!winner.bag.includes(item))
+      loser.bag=loser.bag.filter(x=>x!==item)
+      winner.bag.push(item)
+      r.results[lose].lost=item;r.results[win].item=item
+      write(r.ids[win],winner);write(r.ids[lose],loser)
+    }
+    r.until=0
+    saveRoom(r)
+  }
+  function step(r){
+    const b=r.fight
+    Fight.resolve(b,r.picks)
+    r.picks=r.ids.map(()=>null)
+    if(b.end)return finish(r)
+    r.until=Date.now()+turnTime
+    saveRoom(r)
+  }
+  function expire(r){
+    if(!r?.fight||r.fight.end||r.until>Date.now())return
+    const b=r.fight
+    if(r.id===-1){
+      b.end=true
+      const first=r.picks.findIndex(m=>m!==null)
+      b.victor=first===-1?null:first
+      b.log.unshift('Temps écoulé.')
+      finish(r)
+    }else if(r.picks.every(m=>m===null)){
+      b.end=true;b.victor=null;b.log.unshift('Groupe inactif.');finish(r)
+    }else{
+      r.picks=r.picks.map(m=>m??5);step(r)
+    }
+  }
+  function snapshot(id){
+    const r=load(current(id))
+    if(r?.fight&&!r.fight.end&&r.until<=Date.now()){
+      db.exec('BEGIN IMMEDIATE')
+      try{expire(r);db.exec('COMMIT')}
+      catch(e){db.exec('ROLLBACK');throw e}
+    }
+    let room=null
+    if(r){
+      const me=r.ids.indexOf(id)
+      const fight=r.fight&&{...r.fight,units:r.fight.units.map((unit,i)=>{
+        if(i===me)return unit
+        const {slots,skills,used,...visible}=unit
+        return visible
+      })}
+      room={me,agree:r.agree,pool:r.pool,code:r.code,id:r.id,names:r.names,fight,picked:r.picks[me]!=null,until:r.until,result:r.results?.[me]}
+    }
+    return {player:read(id),room}
+  }
+  function action(id,a){
+    const p=read(id)
+    assert(a.revision===p.revision,'Partie actualisée, réessaie.')
+    const code=current(id),r=load(code)
+    if(!r){
+      if(a.type==='host'||a.type==='join'){
+        assert(!p.fight)
+        let group
+        if(a.type==='host'){
+          assert(a.id===-1||Fight.canEnter(p,a.id))
+          let code
+          do{code=secret(4).toUpperCase()}while(load(code))
+          group={code,id:a.id,ids:[],names:[],picks:[],fight:null}
+        }else{
+          assert(typeof a.code==='string')
+          group=load(a.code)
+          assert(group&&!group.fight&&group.ids.length<(group.id===-1?2:4),'Salon complet, introuvable ou déjà lancé.')
+          assert(group.id===-1||Fight.canEnter(p,group.id),'Rencontre verrouillée.')
+        }
+        group.ids.push(id);group.names.push(p.name);group.picks.push(null)
+        group.agree=group.ids.map(()=>false)
+        group.pool=stakes(group)
+        assign(id,group.code);saveRoom(group);write(id,p)
+      }else{
+        Fight.apply(p,a)
+        write(id,p)
+      }
+      return
+    }
+    assert(code===a.roomCode,'Salon modifié')
+    const me=r.ids.indexOf(id)
+    assert(me>=0)
+    if(a.type==='consent'){
+      assert(!r.fight&&r.id===-1&&r.ids.length===2&&r.pool.every(list=>list.length))
+      assert(JSON.stringify(a.pool)===JSON.stringify(r.pool)&&JSON.stringify(a.names)===JSON.stringify(r.names),'Enjeu modifié')
+      r.agree[me]=a.accept===true
+      saveRoom(r)
+    }else if(a.type==='launch'){
+      assert(me===0&&!r.fight&&r.ids.length>=2)
+      assert(!r.agree.some(Boolean)||r.agree.every(Boolean),'Les deux joueurs doivent accepter le même enjeu.')
+      assert(a.staked===r.agree.every(Boolean)||(!a.staked&&!r.agree.some(Boolean)),'Enjeu modifié')
+      r.fight=Fight.encounter(r.ids.map(read),r.id)
+      r.until=Date.now()+turnTime
+      saveRoom(r)
+    }else if(a.type==='move'){
+      assert(r.fight&&!r.fight.end&&r.until>Date.now()&&r.fight.round===a.round&&r.picks[me]===null,'Tour terminé ou action déjà envoyée.')
+      assert(Fight.available(r.fight.units[me],a.id),'Technique indisponible')
+      r.picks[me]=a.id
+      if(r.ids.every((_,i)=>r.picks[i]!==null||!r.fight.units[i].hp))step(r)
+      else saveRoom(r)
+    }else if(a.type==='exit'){
+      if(r.fight&&!r.fight.end){
+        r.fight.end=true
+        r.fight.victor=r.id===-1?1-me:null
+        r.fight.log.unshift(r.names[me]+' abandonne.')
+        finish(r)
+      }
+      assign(id,null)
+      if(!r.fight){
+        for(const arr of [r.ids,r.names,r.picks])arr.splice(me,1)
+        r.agree=r.ids.map(()=>false);r.pool=stakes(r)
+        saveRoom(r)
+      }
+      if(!r.ids.some(uid=>current(uid)===code))sql('DELETE FROM rooms WHERE code=?').run(code)
+    }else throw Error('Rencontre en cours')
+  }
+
+  const attempts=new Map()
+  async function login(data,res,ip){
+    const now=Date.now()
+    const attemptsNow=(attempts.get(ip)||[]).filter(ts=>now-ts<60000)
+    assert(attemptsNow.length<18,'Réessaie dans une minute.')
+    attemptsNow.push(now);attempts.set(ip,attemptsNow)
+    const name=Game.label(data.name,18),user=name.normalize('NFKC').toLowerCase()
+    const pass=data.password,create=!!data.invite
+    assert(typeof pass==='string'&&pass.length>=10&&pass.length<=128,'Mot de passe de 10 à 128 caractères requis.')
+    const found=sql('SELECT id,salt,hash FROM players WHERE login=?').get(user)
+    const salt=found?.salt||secret(16),hash=await derive(pass,salt,64)
+    let uid=found?.id
+    if(create){
+      assert(data.invite===invite&&!uid,'Invitation invalide ou pseudo déjà utilisé.')
+      uid=sql('INSERT INTO players(login,salt,hash,state) VALUES(?,?,?,?)').run(user,salt,hash,JSON.stringify(Game.create(name))).lastInsertRowid
+    }else assert(found&&timingSafeEqual(hash,found.hash),'Identifiants invalides.')
+    const token=secret(32)
+    sql('DELETE FROM sessions WHERE expires<?').run(now)
+    sql('INSERT INTO sessions VALUES(?,?,?)').run(digest(token),uid,now+lifetime)
+    res.setHeader('Set-Cookie','brmc='+token+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+lifetime/1000+(secure?'; Secure':''))
+    return snapshot(uid)
+  }
+  const server=http.createServer(async(req,res)=>{
+    const path=req.url.split('?')[0].replace(/^\/$/,'/index.html')
+    const send=(code,v)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(v))}
+    res.setHeader('X-Content-Type-Options','nosniff')
+    res.setHeader('Referrer-Policy','no-referrer')
+    res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
+    if(req.method==='GET'&&publicFiles.has(path)){
+      res.writeHead(200,{'Content-Type':types[path.split('.').at(-1)]})
+      res.end(publicFiles.get(path));return
+    }
+    res.setHeader('Cache-Control','no-store')
+    try{
+      const token=digest(req.headers.cookie?.match(/(?:^|; *)brmc=([0-9a-f]{64})/)?.[1]||'')
+      const session=sql('SELECT uid FROM sessions WHERE token=? AND expires>?').get(token,Date.now())
+      if(path==='/api/state'&&req.method==='GET')return send(200,session?snapshot(session.uid):{player:null})
+      if(req.method!=='POST'||!['/api/action','/api/login','/api/logout'].includes(path))return send(404,{error:'Introuvable'})
+      assert(req.headers['content-type']==='application/json'&&(!req.headers.origin||new URL(req.headers.origin).host===req.headers.host))
+      let text=''
+      req.setEncoding('utf8')
+      for await(const part of req){text+=part;assert(text.length<=8192)}
+      const data=JSON.parse(text)
+      if(path==='/api/login')return send(200,await login(data,res,req.socket.remoteAddress))
+      if(!session)return send(401,{error:'Session expirée. Recharge la page.'})
+      if(path==='/api/logout'){
+        sql('DELETE FROM sessions WHERE token=?').run(token)
+        res.setHeader('Set-Cookie','brmc=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0')
+        return send(200,{})
+      }
+      db.exec('BEGIN IMMEDIATE')
+      try{
+        action(session.uid,data)
+        db.exec('COMMIT')
+      }catch(e){db.exec('ROLLBACK');throw e}
+      return send(200,snapshot(session.uid))
+    }catch(e){
+      send(400,{error:e.constructor===Error&&!e.code?e.message:'Requête invalide'})
+    }
+  })
+  server.on('close',()=>db.close())
+  return server
+}
+module.exports={startServer}
+if(require.main===module){
+  const host=process.env.HOST||'127.0.0.1',port=Number(process.env.PORT||8787)
+  const directory=process.env.BRMC_DATA||join(__dirname,'data')
+  mkdirSync(directory,{recursive:true,mode:0o700})
+  const invite=process.env.BRMC_INVITE||secret(12)
+  const server=startServer({file:join(directory,'game.db'),invite,secure:process.env.BRMC_HTTPS==='1'})
+  server.listen(port,host,()=>{
+    console.log('BRMC sur http://'+host+':'+port)
+    if(!process.env.BRMC_INVITE)console.log('Invitation privée pour cette session : '+invite)
+  })
+}
