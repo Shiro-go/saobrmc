@@ -15,7 +15,7 @@ const choices=(arr,v)=>arr.map((t,i)=>option(i,t,v)).join('')
 const field=(name,title,content)=>`<label>${title}<select name="${name}">${content}</select></label>`
 const dateText=(d,style='long')=>new Date(d+'T12:00Z').toLocaleDateString('fr-FR',{day:'numeric',month:style,timeZone:'UTC'})
 const compact=n=>n.toLocaleString('fr-FR')
-const nav=[['home','House','Accueil'],['profile','UserRound','Personnage'],['bag','Backpack','Inventaire'],['world','Map','Monde'],['arena','Swords','Arène']]
+const nav=[['home','House','Accueil'],['profile','UserRound','Personnage'],['bag','Backpack','Inventaire'],['village','Store','Bourg'],['world','Map','Monde'],['arena','Swords','Arène']]
 const logo=`<svg aria-hidden="true" viewBox="0 0 40 40" width="34" height="34"><path fill="#ad79ff" d="M20 0 27 13 40 20 27 27 20 40 13 27 0 20 13 13Z"/><path fill="#efe0ff" d="M20 0V12L12 20H0L13 13Z"/><path fill="#7345c8" d="M40 20H28L20 28V40L27 27Z"/><path fill="#24174b" d="M20 9 23 17 31 20 23 23 20 31 17 23 9 20 17 17Z"/></svg>`
 const storeKey='brmc-v1', get=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}}
 let saving=true
@@ -59,41 +59,27 @@ function attributes(short=false){
 }
 function profile(){
   return `<div class="layout profile"><aside>
-    <section class="panel character">${heading('UserRound','Personnage',iconButton('edit','Pencil','Modifier le profil'))}
-      <div class="center">${face(player,175)}<h2>${esc(player.name)}</h2>
+    <section class="panel character">${heading('UserRound','Personnage',iconButton('banners','Palette','Mes bannières')+iconButton('edit','Pencil','Modifier le profil'))}
+      <div class="center">${profileScene(player.town.banner,face(player,175))}<h2>${esc(player.name)}</h2>${titleTag(player.town.title)}
       <p>${classes[player.job][0]} · Niv. ${pr.lv}</p></div>
       ${bar(art(15,21),'XP',pr.xp,pr.cost,'#b482ff')}
-      <div class="row bot">${button('jobs','Classes','primary')}${button('techniques','Techniques','secondary')}${button('edit',ico('Pencil'),'secondary','','aria-label="Personnaliser"')}</div>
+      <div class="row bot">${button('jobs','Classes','primary')}${button('techniques','Techniques','secondary')}${iconButton('presets','Backpack','Mes ensembles')}</div>
     </section>
     ${attributes()}
-    <section class="panel pad">${heading('Trophy','État du personnage')}
+    <section class="panel pad">${heading('Trophy','État du personnage',iconButton('battles','History','Historique des combats'))}
       <p>${pr.realXP} XP d’activités · ${player.battleXP} XP de combat</p>
       <p>Attaque ${unit.attack} · Défense ${unit.def} · ${unit.max} PV</p>
       <p>${player.wins.reduce((a,b)=>a+b)} victoires PvE · ${player.duels} duels gagnés</p>
       ${player.points.some(Boolean)?button('respec','Redistribuer · 20 pièces','secondary'):''}
     </section></aside>
-    <section class="panel master">${heading('BookOpen','Maîtrises',button('kana','Réviser les kana','secondary'))}
+    <section class="panel master">${heading('BookOpen','Maîtrises',button('books',ico('BookMarked')+' Japonais','secondary'))}
     ${groups.map(([name,icon],i)=>`<div class="entry row">${art(icon,33)}<div class="expand"><b>${name}</b><small>${Math.round(pr.training[i])} XP · Condition ${Math.round(pr.condition[i]*100)} %</small></div><span class="pill">Niv. ${G.level(Math.round(pr.training[i])).lv}</span></div>`).join('')}</section>
   </div>`
-}
-function inventory(){
-  return `<div class="pageTitle row"><h1>Inventaire</h1>${money(player.gold)}</div>
-  <div class="layout"><section class="panel">
-  <div class="tabs row">${button('gear','Sac','secondary '+(tab==='gear'?'active':''))}${button('shop',ico('Store')+' Marchand','secondary '+(tab==='shop'?'active':''))}</div>
-  ${gear.map(([name,cost,icon,attr,bonus,slot],id)=>{
-    const equipped=player.worn.includes(id)
-    if(tab==='gear'?!player.bag.includes(id):(!cost||player.bag.includes(id)))return ''
-    return `<div class="entry row">${art(icon,42)}<div class="expand"><b>${name}</b><small>${slot} · +${bonus} ${stats[attr][0]}</small></div>
-    ${tab==='shop'?button('buy',money(cost),'secondary',id,player.gold<cost?'disabled':''):equipped?'<span class="pill">Équipé</span>':button('equip','Équiper','secondary',id)}</div>`
-  }).join('')}
-  <div class="entry row">${art(9,42)}<div class="expand"><b>Potion de soin × ${player.pots}</b><small>Restaure 30 % des PV pendant le combat</small></div>
-  ${tab==='shop'?button('potion',money(12),'secondary','',player.gold<12?'disabled':''):''}</div></section>
-  <aside><section class="panel character center">${face(player,165)}<h2>${esc(player.name)}</h2><p>${player.worn.map(i=>gear[i][0]).join(' · ')}</p></section>${attributes(true)}</aside></div>`
 }
 let hot=null,seat=0,hiddenMove=null,curtain=false
 function wager(){
   if(room.id!==-1||room.names.length<2)return ''
-  if(!room.pool.every(a=>a.length))return '<p>Duel amical. Pour jouer avec enjeu, chacun doit avoir un objet du marchand non équipé que l’autre ne possède pas.</p>'
+  if(!room.pool.every(a=>a.length))return '<p>Duel amical. Pour jouer avec enjeu, chacun doit avoir un des cinq équipements de base du marchand, non équipé et absent du sac adverse.</p>'
   return `<div class="stake"><b>Enjeu facultatif</b><p>Le perdant cède au gagnant un objet tiré au sort dans sa liste, y compris en cas d’abandon ou de dépassement du délai.</p>
     ${room.pool.map((list,i)=>'<p>'+esc(room.names[i])+' · '+list.map(j=>gear[j][0]).join(', ')+(room.agree[i]?' ✓':'')+'</p>').join('')}
     ${button('consent',room.agree[room.me]?'Retirer mon accord':'Accepter cet enjeu','secondary')}</div>`
@@ -107,7 +93,7 @@ function arena(){
     ${wager()}
     ${room.me===0&&room.names.length>1?button('launch',room.agree.every(Boolean)?'Jouer avec enjeu':'Commencer','primary','',room.agree.some(Boolean)&&!room.agree.every(Boolean)?'disabled':''):'<p>En attente des autres joueurs…</p>'}
     ${button('exit','Quitter le salon','secondary')}</section>`
-  return `<div class="pageTitle row"><h1>Arène</h1></div>
+  return `<div class="pageTitle row"><h1>Arène</h1>${button('visit',ico('Sword')+' Dojo','secondary',6)}</div>
     <div class="versus landscape land1"><div>${sprite(player.avatar,175)}${sprite(10,175)}</div></div>
     <div class="floors duels"><section class="panel pad">${heading('Swords','Duel local')}
       <p>Deux joueurs sur cet appareil. Chacun choisit sa technique en secret à tour de rôle. Les deux combattants ont tes stats.</p>
@@ -123,17 +109,18 @@ function combat(b,playing){
   const u=b.units[me],enemy=b.units[foe], r=room?room.result:b.result
   const name=v=>esc(v.name)
   const turn=playing?b.playback.round:b.round
-  const hud=(v,i)=>`<div class="hud" data-hud="${i}"><b>${name(v)}</b><small>Niv. ${v.lv}${v.open>=turn?' · Garde brisée':''}</small>
+  const hud=(v,i)=>`<div class="hud" data-hud="${i}"><b>${name(v)}</b><small>Niv. ${v.lv}${v.tonic?' · '+Town.brews[v.tonic][0]:''}${v.open>=turn?' · Garde brisée':''}</small>
     ${bar(art(14,17),'PV',v.hp,v.max,'#ff577d')}${bar(ico('Zap',16),'END',v.sp,v.energy,'#45dfbc')}</div>`
   if(curtain&&!playing)return `<section class="panel center lobby">${sprite(u.sprite)}<h2>À toi, ${name(u)}</h2><p>Passez l’appareil au prochain joueur.</p>${button('reveal','Choisir mon action','primary')}</section>`
   const waiting=playing||room?.picked||u.hp===0
-  const result=b.victor===null?'Égalité':hot?name(b.units[b.victor])+' gagne !':r?.win?'Victoire !':'Défaite'
+  const result=b.victor===null?'Égalité':hot&&b.id===-1?name(b.units[b.victor])+' gagne !':
+    (b.simulation?b.victor==='team':r?.win)?'Victoire !':'Défaite'
   const shown=playing?b.units.map((v,i)=>({...v,...b.playback.start[i]})):b.units
   const ally=shown.slice(0,-1).filter((_,j)=>j!==me)
   return `<section class="battle">
-    <div class="row pageTitle"><h2>Tour ${turn} <span class="hint">· ${b.id===-1?room?.agree.every(Boolean)?'Duel avec enjeu':'Duel amical':F.areaOf(b.id).place}</span></h2>
+    <div class="row pageTitle"><h2>Tour ${turn} <span class="hint">· ${b.simulation?'Simulation du dojo':b.lesson!==undefined?'Dojo · '+F.lessons[b.lesson][1]:b.id===-1?room?.agree.every(Boolean)?'Duel avec enjeu':'Duel amical':F.areaOf(b.id).place}</span></h2>
     ${room&&!b.end?'<b id="deadline"></b>':''}${playing?button('skip','Passer','secondary'):b.end?'':button('retreat','Abandonner','secondary')}</div>
-    <div class="duelScene landscape land${b.id===-1?1:F.floorOf(b.id)}">
+    <div class="duelScene landscape ${b.lesson!==undefined?'dojoScene':'land'+(b.id===-1?1:F.floorOf(b.id))}">
       <div class="row fighter">${hud(shown[me],me)}${hud(shown[foe],foe)}</div>
       ${playing?'<div class="moveCaption" role="status"></div>':''}
       ${Motion.stage(b,me,foe,playing)}
@@ -142,8 +129,8 @@ function combat(b,playing){
     ${b.end&&!playing?`<section class="panel end center"><h1>${result}</h1>${r?`<p>+${r.xp} XP · ${r.coins} pièces ${r.item!=null?' · Objet obtenu : '+gear[r.item][0]:r.lost!=null?' · Objet perdu : '+gear[r.lost][0]:''}</p>`:''}
       ${afterBattle(b,r)}</section>`:
       `<div class="row sectionTitle"><h2>${playing?'Tour en cours…':waiting?'En attente…':'Ton action'}</h2>
-      ${b.id>=0&&!playing?'<span class="pill">Intention · '+F.moves[F.intent(b)][0]+'</span>':''}</div>
-      <div class="moves">${[...new Set([...u.slots,5,9])].map(id=>{
+      ${(b.id>=0||b.lesson!==undefined)&&!playing?'<span class="pill">Intention · '+F.moves[F.intent(b)][0]+'</span>':''}</div>
+      <div class="moves">${[...new Set([...u.slots,5,...(b.simulation||b.lesson!==undefined?[]:[9])])].map(id=>{
         const [title,cost,,,desc,icon]=F.moves[id]
         return button('move',ico(icon,22)+`<span><b>${title}</b><small>${desc}</small></span><strong class="push">${id===9?'×'+u.pots:cost+' END'}</strong>`,
           'move',id,waiting||!F.available(u,id)?'disabled':'')
@@ -178,14 +165,20 @@ function render(){
   document.body.classList.toggle('atHome',atHome)
   if(!atHome)draft=null
   pr=G.progress(player,today);unit=G.hero(player)
+  const notice=!fight&&!room&&view!=='village'&&(canCelebrate()||
+    Town.contracts(player,today).some(c=>!c.claimed&&c.value>=c.max))
   topbar.innerHTML=`<div class="shell row">
     <button class="brand row" data-act="home">${logo}<span>SAO <i>/</i> <b>BRMC</b></span></button>
-    <nav aria-label="Navigation principale">${nav.map(([key,icon,title])=>button(key,ico(icon,19)+title+(key==='friends'?'<span id="friendCount" '+(unread()?'':'hidden')+'>'+unread()+'</span>':''),view===key?'current':'')).join('')}</nav>
+    <nav aria-label="Navigation principale">${nav.map(([key,icon,title])=>{
+      const badge=key==='friends'?'<span id="friendCount" '+(unread()?'':'hidden')+'>'+unread()+'</span>':
+        key==='village'&&notice?'<span class="townDot" role="img" aria-label="Prime disponible"></span>':''
+      return button(key,ico(icon,19)+title+badge,view===key?'current':'')
+    }).join('')}</nav>
     <div class="tools row">${button('bag',money(player.gold),'balance','','aria-label="Inventaire et monnaie"')}
     ${iconButton('sound',pref.sound?'Volume2':'VolumeX',pref.sound?'Couper le son':'Activer le son')}${iconButton('settings','Settings','Paramètres')}</div>
     </div>`
   main.innerHTML=(!saving?'<div class="notice">Stockage indisponible. Exporte ta sauvegarde avant de quitter.</div>':'')+
-    (fight?combat(fight,playing):room?arena():({home,profile,bag:inventory,world,arena,friends})[view]())
+    (fight?combat(fight,playing):room?arena():({home,profile,bag:inventory,village,world,arena,friends})[view]())
   if(playing)playTurn(fight)
   else if(!pref.noMotion)Motion.idle()
   if(atHome&&draft)bindQuestForm()
@@ -194,7 +187,9 @@ function render(){
 function navigate(key){
   if(player.fight||room||hot){toast('Termine ou quitte la rencontre en cours.');return}
   draft=null
-  view=key;if(key==='world')zone=player.stage
+  view=key;residentId=null
+  if(key==='bag')tab='gear'
+  if(key==='world')zone=player.stage
   if(key==='home')selected=today
   hide();render();window.scrollTo(0,0)
 }
@@ -210,7 +205,7 @@ function record(q){
     <small>${groups[q.group][0]} · coefficient personnel ${done&&!done.xpVersion||done?.xpVersion===1?'×1,00 (ancienne validation)':activityMultiplier(q.group,selected)}</small>
     ${field('diff','Difficulté ressentie',choices(G.difficulties,done?.diff??2))}
     ${field('quality','Résultat',choices(G.outcomes,done?.quality??2))}
-    ${q.group===1?button('kana',art(2,24)+' Réviser les kana','secondary'):''}
+    ${q.group===1?button('books',art(2,24)+' Kana et vocabulaire','secondary'):''}
     <div class="row bot">${iconButton('archive','Trash2','Retirer la quête',q.id)}<button class="primary push">Enregistrer</button></div>
     </form>`)
   $('#record').elements.amount.oninput=e=>{$('#record').elements.quality.value=+e.target.value<q.target?1:2}
@@ -259,44 +254,6 @@ function refreshTime(){
   }
   if($('#deadline')&&room)$('#deadline').textContent=Math.max(0,Math.ceil((room.until-Date.now())/1000))+' s'
 }
-// Série de révision volontaire. Le temps réellement étudié reste déclaré dans le journal.
-const hira=[...'あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん']
-const syllables='a i u e o ka ki ku ke ko sa shi su se so ta chi tsu te to na ni nu ne no ha hi fu he ho ma mi mu me mo ya yu yo ra ri ru re ro wa wo n'.split(' ')
-let series
-function shuffled(arr){
-  const copy=arr.slice()
-  for(let i=copy.length-1;i>0;i--){
-    const j=Math.floor(Math.random()*(i+1))
-    ;[copy[j],copy[i]]=[copy[i],copy[j]]
-  }
-  return copy
-}
-function kana(kata=false){
-  series={kata,remaining:shuffled(hira.map((_,i)=>i)).slice(0,5),score:0,review:[]}
-  nextKana()
-}
-function nextKana(){
-  if(!series.remaining.length){
-    return modal('Bilan · '+series.score+' / 5','<p>'+ (series.review.length?'À revoir · '+series.review.join(' · '):'Les cinq lectures sont correctes !')+'</p>'+
-      '<div class="row bot">'+button('kana','Hiragana','secondary')+button('katakana','Katakana','primary')+'</div><p>Pense à noter ton temps de pratique dans le journal.</p>')
-  }
-  const i=series.remaining.at(-1)
-  series.symbol=String.fromCodePoint(hira[i].codePointAt(0)+(series.kata?96:0))
-  const options=shuffled([i,...shuffled(hira.map((_,k)=>k).filter(k=>k!==i)).slice(0,3)])
-  modal((series.kata?'Katakana':'Hiragana')+' · '+(6-series.remaining.length)+' / 5',
-    '<div class="center" lang="ja" style="font-size:72px">'+series.symbol+'</div><div class="fields">'+
-    options.map(x=>button('syllable',syllables[x],'secondary',x)).join('')+'</div><p>'+esc(series.feedback||'Sélectionne la lecture du caractère.')+'</p>'+
-    button(series.kata?'kana':'katakana',series.kata?'Passer aux hiragana':'Passer aux katakana','subtle'))
-}
-function answerKana(id){
-  const right=series.remaining.pop()
-  const correct=right===id
-  if(correct)series.score++
-  const pair=series.symbol+' → '+syllables[right]
-  if(!correct)series.review.push(pair)
-  series.feedback=(correct?'Correct · ':'Réponse précédente · ')+pair
-  tick(correct);nextKana()
-}
 async function download(){
   let copy
   try{copy=await exportPlayer(player)}catch{toast('Export impossible. Vérifie ta connexion.');return}
@@ -334,7 +291,9 @@ async function restore(e){
       for(const r of Object.values(entries)){G.integer(r.diff,0,4);G.integer(r.amount,1,9999);G.integer(r.quality,0,3)}
     }
     clean.history=p.history.filter(h=>dateOk(h.d)&&Number.isInteger(h.xp))
-    G.upgrade(clean);G.progress(clean);G.hero(clean)
+    G.requireThat(p.bag.includes(0)&&p.worn.every(id=>p.bag.includes(id))&&new Set(p.bag).size===p.bag.length)
+    G.requireThat(new Set(p.worn.map(i=>gear[i][5])).size===p.worn.length)
+    G.upgrade(clean);Town.restore(clean,p.town,today);G.progress(clean);G.hero(clean)
     if(confirm('Remplacer ta partie locale par celle de '+p.name+' ?')){
       player=clean;save(storeKey,player);hide();navigate('home');toast('Sauvegarde importée.')
     }
@@ -351,7 +310,8 @@ function sync(data){
     zone=data.player.stage
     document.body.classList.toggle('auth',false)
   }
-  player=data.player;room=data.room
+  player=G.upgrade(data.player);room=data.room
+  festival=data.festival||null
   serverOffset=data.serverTime?data.serverTime-Date.now():0
   community=data.social||null
   if(room)view='arena'
@@ -391,10 +351,10 @@ async function act(a,msg){
 }
 function login(message='',signup=false){
   Motion.prepare(null)
-  community=portraitDraft=null;serverOffset=0;waitingForCamp=false
+  community=portraitDraft=festival=residentId=null;serverOffset=0;waitingForCamp=false
   hide()
   draft=null;document.body.classList.toggle('atHome',false)
-  player=room=hot=pr=unit=timer=series=hiddenMove=null
+  player=room=hot=pr=unit=timer=series=studyRun=hiddenMove=null
   curtain=false;seat=0;selectedSlots=[]
   selected=today=G.day();view='home';tab='gear'
   topbar.innerHTML=''
@@ -418,7 +378,9 @@ function requestJoin(){
   modal('Rejoindre un salon','<form id="join"><label>Code du salon<input name="code" required maxlength="8" autocomplete="off"></label><button class="primary">Rejoindre</button></form>')
 }
 function localMove(id){
-  if(!seat){hiddenMove=id;seat=1;curtain=true}
+  if(hot.simulation)F.resolve(hot,[id])
+  else if(hot.lesson!==undefined)F.resolve(hot,[id,F.intent(hot)])
+  else if(!seat){hiddenMove=id;seat=1;curtain=true}
   else{
     F.resolve(hot,[hiddenMove,id]);seat=0;curtain=!hot.end;hiddenMove=null
   }
@@ -465,6 +427,8 @@ document.addEventListener('click',async e=>{
   if(key==='dismiss')return hide()
   if(key==='sound'){pref.sound=!pref.sound;save('prefs',pref);tick();render();toast(pref.sound?'Son activé':'Son coupé');return}
   if(key==='settings'&&(room||hot||player.fight))return toast('Paramètres disponibles après la rencontre.')
+  const serviceAction=villageClick(key,btn.dataset.id)
+  if(serviceAction!==false)return serviceAction
   switch(key){
     case 'add':return add()
     case 'choose':return newQuest(catalog[id])
@@ -497,7 +461,14 @@ document.addEventListener('click',async e=>{
     case 'motion':pref.noMotion=!pref.noMotion;save('prefs',pref);render();return settings()
     case 'skip':return render()
     case 'export':return download()
-    case 'help':return modal('Guide de jeu','<p>Depuis l’accueil, utilise « Créer mon activité » pour ta propre quête ou « Catalogue » pour choisir un modèle.</p><p>Coche une quête pour la valider ou touche son nom pour saisir une progression partielle et ajuster la difficulté. Le calendrier permet de corriger les sept derniers jours.</p><p>Chaque tâche entraîne ton personnage. Au niveau 2, choisis une classe. Dans le monde, surveille l’intention du monstre et combine Brise-garde et Estoc pour des critiques.</p><p>Découvre les 15 paliers dans Monde. Bats les cinq espèces d’un palier pour accéder à son boss. Le feu de camp restaure tes PV et ton endurance et impose 10 min de repos avant de repartir. Les gains généraux des combats sont limités à 40 XP par jour.</p>')
+    case 'help':return modal('Guide de jeu','<p>Depuis l’accueil, utilise « Créer mon activité » pour ta propre quête ou « Catalogue » pour choisir un modèle.</p><p>Coche une quête pour la valider ou touche son nom pour saisir une progression partielle et ajuster la difficulté. Le calendrier permet de corriger les sept derniers jours.</p><p>Chaque tâche entraîne ton personnage. Au niveau 2, choisis une classe. Dans le monde, surveille l’intention du monstre et combine Brise-garde et Estoc pour des critiques.</p><p>Découvre les 15 paliers dans Monde. Bats les cinq espèces d’un palier pour accéder à son boss. Le feu de camp restaure tes PV et ton endurance et impose 10 min de repos avant de repartir. Les gains généraux des combats sont limités à 40 XP par jour.</p><p>Au Bourg, vends tes trouvailles à Alba, fabrique ton équipement chez Orso ou prépare un élixir chez Lys. Hana et Kaël distribuent des primes pour tes activités et tes chasses. Les contrats du jour changent à minuit, ceux de la semaine le lundi, heure de Paris.</p>')
+    case 'books':return bookshelf()
+    case 'book':return wordList(id)
+    case 'study':return startStudy(btn.dataset.id)
+    case 'answerWord':return answerWord(id)
+    case 'nextWord':return nextWord()
+    case 'finishStudy':return finishStudy()
+    case 'logStudy':return logStudy()
     case 'kana':return kana()
     case 'katakana':return kana(true)
     case 'syllable':return answerKana(id)
@@ -511,7 +482,7 @@ document.addEventListener('click',async e=>{
       else return alert('Retire d’abord une technique.')
       return techniques()
     case 'saveSlots':return act({type:'slots',slots:selectedSlots},'Techniques enregistrées')
-    case 'shop': case 'gear':tab=key;return render()
+    case 'battles':return battleBook(id)
     case 'floors':return floorPicker()
     case 'foeInfo':return foeInfo(id)
     case 'zone':
@@ -595,6 +566,10 @@ async function poll(){
     }else if(!dlg.open&&!hot){
       if(data.serverTime)serverOffset=data.serverTime-Date.now()
       syncCommunity(data.social||null)
+      if(JSON.stringify(festival)!==JSON.stringify(data.festival||null)){
+        festival=data.festival||null
+        if(view==='village'&&(residentId===null||residentId===3))render()
+      }
     }
   }catch{if(player===before)toast('Connexion au serveur interrompue')}
   finally{polling=false}

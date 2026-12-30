@@ -26,7 +26,7 @@ module.exports=function social(db,read,load){
     const cached=cards.get(id)
     if(cached?.revision===p.revision&&cached.day===day)return cached.value
     const {lv,values}=G.progress(p,day)
-    const value={id,name:p.name,avatar:p.avatar,lv,values,job:p.job,stage:p.stage,worn:p.worn,portrait:portrait(p,id)}
+    const value={id,name:p.name,avatar:p.avatar,lv,values,job:p.job,stage:p.stage,worn:p.worn,title:p.town.title,banner:p.town.banner,portrait:portrait(p,id)}
     cards.set(id,{revision:p.revision,day,value})
     return value
   }

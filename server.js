@@ -9,15 +9,17 @@ const {randomBytes,randomInt,scrypt,timingSafeEqual,createHash}=require('node:cr
 const derive=require('node:util').promisify(scrypt)
 const Game=require('./web/core')
 const Fight=require('./web/fight')
+const Town=require('./web/town')
 const Motion=require('./web/motion')
 const assert=Game.requireThat
 const secret=bytes=>randomBytes(bytes).toString('hex')
 const digest=s=>createHash('sha256').update(s).digest('hex')
 const lifetime=86400000*14
 const publicFiles=new Map(['index.html','web/style.css','web/home.css','web/app.js','web/home.js','web/world.js','web/catalog.js','web/core.js',
-  'web/icons.js','web/fight.js','web/motion.js','web/motion.css','web/community.js','web/expedition.js','web/expedition.css',...Motion.files,
+  'web/icons.js','web/fight.js','web/motion.js','web/motion.css','web/community.js','web/expedition.js','web/expedition.css',
+  'web/lexicon.js','web/study.js','web/town.js','web/village.js','web/village.css',...Motion.files,
   ...require('./web/world').areas.slice(3).map((_,i)=>'web/art/zone'+(i+4)+'.webp'),
-  'web/lucide-LICENSE.txt',...['sky','camp','activities','travelers','slime','valley','items','heroes'].map(s=>'web/art/'+s+'.webp')]
+  'web/lucide-LICENSE.txt',...['sky','camp','activities','travelers','slime','valley','items','heroes','bourg','goods','residents','banners','dojo'].map(s=>'web/art/'+s+'.webp')]
   .map(path=>['/'+path,readFileSync(join(__dirname,path))]))
 // Seule la page servie par Node requiert un compte, même si l’API tarde à répondre.
 const index=publicFiles.get('/index.html').toString()
@@ -55,6 +57,9 @@ function startServer({file,invite,secure=false,turnTime=45000}){
       state TEXT NOT NULL, room TEXT);
     CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, uid INTEGER, expires INTEGER);
     CREATE TABLE IF NOT EXISTS rooms(code TEXT PRIMARY KEY, state TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS lanterns(
+      week TEXT NOT NULL, uid INTEGER NOT NULL, day TEXT NOT NULL, paid INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY(week,uid,day));
   `)
   const sql=s=>db.prepare(s)
   const read=id=>Game.upgrade(JSON.parse(sql('SELECT state FROM players WHERE id=?').get(id).state))
@@ -68,6 +73,29 @@ function startServer({file,invite,secure=false,turnTime=45000}){
   function load(code){const row=sql('SELECT state FROM rooms WHERE code=?').get(code);return row?JSON.parse(row.state):null}
 
   const social=require('./social')(db,read,load)
+  // Le bourg n'expose que les totaux de la semaine et sa propre participation.
+  const totals=sql('SELECT count(*) AS lights,count(DISTINCT uid) AS people FROM lanterns WHERE week=?')
+  const lanterns=sql('SELECT count(*) AS mine,max(day) AS last,max(paid) AS paid FROM lanterns WHERE week=? AND uid=?')
+  function festival(id,today){
+    const week=Town.week(today)
+    const {lights,people}=totals.get(week),{mine,last,paid}=lanterns.get(week,id)
+    return {week,lights,people,mine,lit:last===today,paid:!!paid,
+      complete:lights>=Town.festival.goal&&people>=Town.festival.minPlayers}
+  }
+  function celebrate(id,p,a,today){
+    const f=festival(id,today)
+    assert(!p.fight&&f.week===a.week,'Actualise le bourg avant de participer.')
+    if(a.type==='light'){
+      assert(!f.lit&&Town.journal(p,today).complete,'Une lanterne par jour, après un objectif atteint.')
+      sql('INSERT INTO lanterns(week,uid,day) VALUES(?,?,?)').run(f.week,id,today)
+    }else{
+      assert(f.complete&&f.mine&&!f.paid,'Récompense indisponible.')
+      sql('UPDATE lanterns SET paid=1 WHERE week=? AND uid=?').run(f.week,id)
+      p.gold+=Town.festival.coins
+      Town.grant(p,Town.festival.goods)
+    }
+    write(id,p)
+  }
   const roll=count=>randomInt(count)
   const canContinue=r=>r.fight?.end&&r.fight.victor==='team'&&r.id>=0&&
     r.ids.every(uid=>current(uid)===r.code&&!Fight.resting(read(uid)))
@@ -91,6 +119,7 @@ function startServer({file,invite,secure=false,turnTime=45000}){
       loser.bag=loser.bag.filter(x=>x!==item)
       winner.bag.push(item)
       r.results[lose].lost=item;r.results[win].item=item
+      loser.history[0].lost=item;winner.history[0].item=item
       write(r.ids[win],winner);write(r.ids[lose],loser)
     }
     r.until=0
@@ -143,14 +172,16 @@ function startServer({file,invite,secure=false,turnTime=45000}){
     }
     const player=read(id)
     if(player.picture){player.portrait=social.portrait(player,id);delete player.picture}
-    return {player,room,social:social.state(id),serverTime:Date.now()}
+    return {player,room,social:social.state(id),festival:festival(id,Game.day()),serverTime:Date.now()}
   }
   function action(id,a){
     const p=read(id)
     assert(a.revision===p.revision,'Partie actualisée, réessaie.')
     const code=current(id),r=load(code)
     if(!r){
-      if(['addFriend','acceptFriend','removeFriend','declineInvite'].includes(a.type)){
+      if(a.type==='light'||a.type==='celebrate'){
+        celebrate(id,p,a,Game.day())
+      }else if(['addFriend','acceptFriend','removeFriend','declineInvite'].includes(a.type)){
         assert(!p.fight)
         if(a.type==='declineInvite')social.respond(id,a.code)
         else social.contact(id,a)

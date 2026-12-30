@@ -52,6 +52,10 @@ const Game = (A => {
       target:integer(o.target,1,o.unit==='min'?1440:9999),unit:o.unit,
       stat:integer(o.stat??groups[group][2][0],0,6)}
   }
+  function townState(){
+    return {stock:A.materials.map(()=>0),tonic:0,pet:0,title:0,chapters:Array(8).fill(0),banner:0,
+      sets:[null,null,null],trip:null,sale:null,claims:{},ranks:{},words:{},forged:0,sold:0,brewed:0,contracts:0}
+  }
   function upgrade(p){
     // L'ancien monde comptait neuf rencontres. Ne pas verrouiller un boss
     // accessible avant la mise à jour ni exiger une seconde victoire finale.
@@ -60,6 +64,7 @@ const Game = (A => {
       if(p.wins[8])p.stage=Math.max(p.stage,3)
     }
     while(p.wins.length<A.enemies.length)p.wins.push(0)
+    p.town??=townState()
     return p
   }
   function create(name='Aventurier',date=day()){
@@ -70,9 +75,12 @@ const Game = (A => {
     ]
     return {format:1,name:label(name,18),start:date,avatar:0,job:0,origin:null,
       quests:initial.map(([name,group,unit,target,icon],id)=>quest({name,group,unit,target,icon,repeat:'daily'},date,id+1)),
-      next:6,log:{},rest:[],points:Array(8).fill(0),battleXP:0,gold:100,bag:[0],worn:[0],
+      next:6,log:{},rest:[],points:Array(8).fill(0),battleXP:0,gold:100,bag:[0],worn:[0],town:townState(),
       slots:[0,1,2,3,4,5],skills:Array(9).fill(0),wins:Array(A.enemies.length).fill(0),duels:0,
       losses:0,classes:Array(11).fill(0),stage:0,injury:0,fatigue:0,pots:3,history:[],fight:null,revision:0}
+  }
+  function gearBonus(p,id,rank=p.town?.ranks?.[id]||0){
+    return Math.round(gear[id][4]*(1+.05*rank))
   }
   function level(xp){
     let lv=1,cost=100
@@ -133,7 +141,7 @@ const Game = (A => {
     let budget=(general.lv-1)*2
     const allocated=p.points.map(v=>{const a=Math.min(v,budget);budget-=a;return a})
     const values=practice.map((gain,i)=>{
-      const bonus=p.worn.reduce((s,j)=>s+(gear[j][3]===i?gear[j][4]:0),0)
+      const bonus=p.worn.reduce((s,j)=>s+(gear[j][3]===i?gearBonus(p,j):0),0)
       const affinity=classes[p.job].slice(2).includes(i)&&p.job?20+Math.floor(Math.sqrt(p.classes[p.job]))*4:0
       let weight=0,effect=0
       training.forEach((v,g)=>{if(groups[g][2].includes(i)){weight+=v;effect+=v*condition[g]}})
@@ -206,11 +214,16 @@ const Game = (A => {
         requireThat(Array.isArray(a.slots)&&a.slots.length===6&&new Set(a.slots).size===6)
         p.slots=a.slots.map(i=>integer(i,0,progress(p,today).lv>=3?8:7));break
       case 'buy':{
-        const id=integer(a.id,1,5),price=gear[id][1]
-        requireThat(!p.bag.includes(id)&&p.gold>=price,'Achat impossible')
+        const id=integer(a.id,1,gear.length-1),[,price,,,,,floor=1,recipe]=gear[id]
+        requireThat(price>0&&!recipe&&p.stage+1>=floor&&!p.bag.includes(id)&&p.gold>=price,'Achat impossible')
         p.gold-=price;p.bag.push(id);break
       }
       case 'potion':requireThat(p.gold>=12);p.gold-=12;p.pots++;break
+      case 'unequip':
+        requireThat(a.id!==0&&p.worn.includes(a.id))
+        p.worn=p.worn.filter(j=>j!==a.id)
+        if(gear[a.id][5]==='Arme')p.worn.push(0)
+        break
       case 'equip':
         requireThat(p.bag.includes(a.id))
         p.worn=p.worn.filter(j=>gear[j][5]!==gear[a.id][5]).concat(a.id);break
@@ -221,6 +234,6 @@ const Game = (A => {
     if(pr.lv<classes[p.job][1])p.job=0
     if(pr.lv<3&&p.slots.includes(8))p.slots=[0,1,2,3,4,5]
   }
-  return {upgrade,day,offset,weekday,days,difficulties,outcomes,units,due,quest,create,level,progress,preview,activityRate,hero,doAction,requireThat,integer,label,picture}
+  return {upgrade,gearBonus,day,offset,weekday,days,difficulties,outcomes,units,due,quest,create,level,progress,preview,activityRate,hero,doAction,requireThat,integer,label,picture}
 })(typeof module!=='undefined'?require('./catalog.js'):Atlas)
 if(typeof module!=='undefined')module.exports=Game

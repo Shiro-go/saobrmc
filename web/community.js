@@ -105,7 +105,7 @@ function friends(){
 function friendCard(id){
   const p=community.friends.find(p=>p.id===id)
   if(!p)return
-  modal('Fiche de joueur',`${friendName(p)}<p>Palier ${p.stage+1} · ${areas[p.stage].name}</p>
+  modal('Fiche de joueur',`${profileScene(p.banner,friendName(p))}${titleTag(p.title)}<p>Palier ${p.stage+1} · ${areas[p.stage].name}</p>
     <div class="friendStats">${stats.map(([name,icon,color],i)=>'<div class="row"><span style="color:'+color+'">'+ico(icon)+'</span>'+name+'<b class="push">'+p.values[i]+'</b></div>').join('')}</div>
     <p>${p.worn.map(i=>gear[i][0]).join(' · ')}</p>
     <div class="friendActions">${button('friendHunt','Inviter à chasser','primary',id)}${button('friendDuel','Duel','secondary',id)}</div>

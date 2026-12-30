@@ -157,3 +157,11 @@ dialog:has(.floorMap) .modalHead{position:sticky;top:0;z-index:2;background:var(
   .destination .recovery{gap:4px;font-size:11px}
   .heroCard:has(.personal){width:55%}
 }
+
+.report{border-top:1px solid var(--line);padding:11px 0;gap:12px}
+.reportPic{flex:none;width:55px;text-align:center;color:var(--accent)}
+.report small{line-height:1.35}
+@media(max-width:410px){
+  .reportPic{width:36px}
+  .report{font-size:14px}
+}

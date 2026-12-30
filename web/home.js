@@ -25,14 +25,14 @@ function home(){
   return `<div class="camp">
     <section class="vista" aria-label="Campement">
       <div class="scenery" aria-hidden="true">
-        ${Motion.traveler(player.avatar)}<div class="pet"></div>
+        ${Motion.traveler(player.avatar)}${petAtCamp()}
         <div class="embers"></div><div class="lantern"></div>
       </div>
       <button class="heroCard row" data-act="profile" aria-label="Fiche de ${esc(player.name)} · Niveau ${pr.lv}">
         <span class="portrait ${portraitSrc(player)?'personal':''}">${portraitSrc(player)?face(player,86):'<i class="look'+player.avatar+'"></i>'}</span>
         <span class="expand">
           <span class="row"><strong>${esc(player.name)}</strong><span class="push">Niv. ${pr.lv}</span></span>
-          <span class="job">${classes[player.job][0]}</span>
+          <span class="job">${player.town.title?Town.titles(player,today)[player.town.title][0]:classes[player.job][0]}</span>
           ${bar('','PV',Math.max(1,unit.max-player.injury),unit.max,'#ff6487')}
           ${bar('','END',Math.max(0,unit.energy-player.fatigue),unit.energy,'#50dfbb','stamina')}
           ${bar('','XP',pr.xp,pr.cost,'#ab7aff')}

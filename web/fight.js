@@ -1,4 +1,4 @@
-const Fight = ((A,G)=>{
+const Fight = ((A,G,T)=>{
   // Nom, coût, priorité, puissance, description, pictogramme
   const moves=[
     ['Entaille',12,2,1,'Frappe rapide','Sword'],
@@ -67,11 +67,38 @@ const Fight = ((A,G)=>{
     G.requireThat(id===-1?players.length===2:players.every(p=>canEnter(p,id,now)),'Repos en cours ou zone verrouillée.')
     const units=players.map(p=>{
       const u=G.hero(p)
-      if(id!==-1){u.hp=Math.max(1,u.max-p.injury);u.sp=Math.max(0,u.energy-p.fatigue)}
+      if(id!==-1){
+        u.hp=Math.max(1,u.max-p.injury);u.sp=Math.max(0,u.energy-p.fatigue)
+        T.prepare(u,p.town.tonic)
+      }
       return u
     })
     if(id!==-1)units.push(monster(id,players.length))
     return {id,units,round:1,log:[],end:false,victor:null,finisher:null}
+  }
+  // Le dojo crée un duel en mémoire. Aucun passage par reward ou par les salons.
+  const lessons=[
+    ['Orso','Lire une charge','charge','Pare le coup lourd pour riposter.',36,.78],
+    ['Kaël','Déjouer une feinte','ruse','Esquive la feinte. Elle traverse la parade.',37,.92],
+    ['Lys','Briser un rempart','sentinelle','Utilise Feinte contre la parade ou prépare un Estoc.',38,1],
+    ['Rin','Danse des lames','mirage','Garde de l’endurance pour ses ouvertures.',39,1.1],
+    ['Rin','Épreuve du crépuscule','eclipse','Surveille ta garde et anticipe ses critiques.',39,1.22]
+  ]
+  function training(p,id){
+    const [name,,pattern,patternTip,sprite,factor]=lessons[G.integer(id,0,lessons.length-1)]
+    const b=encounter([p,p],-1)
+    b.lesson=id
+    const rival=b.units[1]
+    Object.assign(rival,{name,sprite,pattern,pots:0,attack:Math.round(rival.attack*factor),
+      slots:[...new Set([...A.patterns[pattern],5])]})
+    b.units[0].pots=0
+    b.log.push(patternTip)
+    return b
+  }
+  function simulation(p,id){
+    G.requireThat(unlocked(p,id),'Rencontre verrouillée.')
+    const copy={...p,injury:0,fatigue:0,pots:0,restUntil:0,town:{...p.town,tonic:0}}
+    return {...encounter([copy],id),simulation:true}
   }
   function intent(b){
     // Les anciens combats gardent leur cycle. Les clients en coop ne reçoivent
@@ -149,10 +176,14 @@ const Fight = ((A,G)=>{
     }else if(b.round>=50)b.end=true
     else b.round++
   }
+  const xpLimit=40
+  const earnedToday=(p,date)=>p.history.reduce((sum,h)=>sum+(h.d===date?h.xp:0),0)
   function reward(p,b,i,date=G.day(),now=Date.now()){
+    G.requireThat(b.lesson===undefined&&!b.simulation)
     const win=b.victor==='team'||b.victor===i,duel=b.id===-1,unit=b.units[i]
     const r={win,xp:0,coins:0,item:null}
     if(!duel){
+      if(unit.tonic)p.town.tonic=0
       p.injury=unit.max-unit.hp
       p.fatigue=unit.energy-unit.sp
       if(!unit.hp||(!win&&b.victor!==null))rest(p,now)
@@ -164,13 +195,15 @@ const Fight = ((A,G)=>{
       const key=duel?'duel':b.id
       const rank=duel?0:A.enemies[b.id].rank
       const times=p.history.filter(h=>h.d===date&&h.key===key&&h.win).length
-      const earned=p.history.filter(h=>h.d===date).reduce((sum,h)=>sum+h.xp,0)
-      r.xp=Math.max(0,Math.min(40-earned,Math.floor((duel?6:[4,9,6,7,8,30][rank])/(1+times))))
+      const earned=earnedToday(p,date)
+      r.xp=Math.max(0,Math.min(xpLimit-earned,Math.floor((duel?6:[4,9,6,7,8,30][rank])/(1+times))))
       p.battleXP+=r.xp
       if(duel)p.duels++
       else{
         const floor=floorOf(b.id),area=A.areas[floor]
         p.wins[b.id]++
+        r.loot=T.drops(b.id)
+        T.grant(p,r.loot)
         r.coins=Math.round([9,17,12,14,16,40][rank]*(1+floor/2)*(1+Math.max(0,unit.luck-40)/200)/Math.sqrt(1+times))
         if(isBoss(b.id)){
           if(p.stage===floor&&floor<A.areas.length-1)r.nextFloor=++p.stage
@@ -184,7 +217,7 @@ const Fight = ((A,G)=>{
       if(!duel)r.coins=-Math.min(4,p.gold)
     }
     p.gold+=r.coins
-    p.history.unshift({...r,key:duel?'duel':b.id,d:date})
+    p.history.unshift({...r,key:duel?'duel':b.id,d:date,rounds:b.round,group:!duel&&b.units.length>2,neutral:b.victor===null})
     return r
   }
   function apply(p,a,today=G.day(),now=Date.now(),roll){
@@ -207,10 +240,11 @@ const Fight = ((A,G)=>{
       if(b.end)b.result=reward(p,b,0,today,now)
     }else if(a.type==='close'){
       G.requireThat(p.fight?.end);p.fight=null
-    }else G.doAction(p,a,today)
+    }else if(T.handles(a.type))T.apply(p,a,today)
+    else G.doAction(p,a,today)
     p.revision++
     return p
   }
-  return {moves,monster,floorOf,areaOf,isBoss,countWins,canEnter,unlocked,resting,restMs,destination,hunt,encounter,intent,available,resolve,reward,apply}
-})(...(typeof module!=='undefined'?[require('./catalog.js'),require('./core.js')]:[Atlas,Game]))
+  return {xpLimit,earnedToday,moves,monster,floorOf,areaOf,isBoss,countWins,canEnter,unlocked,resting,restMs,destination,hunt,encounter,lessons,training,simulation,intent,available,resolve,reward,apply}
+})(...(typeof module!=='undefined'?[require('./catalog.js'),require('./core.js'),require('./town.js')]:[Atlas,Game,Town]))
 if(typeof module!=='undefined')module.exports=Fight

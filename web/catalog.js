@@ -42,8 +42,25 @@ const Atlas = (world => {
     ['Lame de voyage',0,13,0,15,'Arme'],['Rapière solaire',75,13,1,42,'Arme'],
     ['Talisman sylvestre',60,10,3,30,'Charme'],['Bottes du vent',55,3,2,34,'Pieds'],
     ['Lame du guetteur',110,13,0,55,'Arme'],['Éclat de chance',90,15,7,48,'Charme'],
-    ...world.trophies
+    ...world.trophies,
+    // Inventaire du bourg. Palier minimum (à partir de 1), puis recette si forgé.
+    ['Sabre des embruns',38,12,0,34,'Arme',1,[[2,2],[3,1]]],
+    ['Bottes de piste',40,13,4,30,'Pieds',1],
+    ['Pendentif de l’aube',58,14,6,48,'Charme',1,[[1,2],[0,2]]],
+    ['Aiguille du crépuscule',96,15,1,87,'Arme',2,[[2,3],[5,1],[4,2]]],
+    ['Ailes du messager',120,16,2,85,'Pieds',2,[[4,3],[3,2],[6,1]]],
+    ['Anneau des sylves',185,17,5,96,'Charme',3],
+    ['Flamberge solaire',240,18,0,136,'Arme',5,[[2,6],[6,2],[7,1]]],
+    ['Pas du blizzard',210,19,4,125,'Pieds',4,[[1,4],[5,2],[6,1]]],
+    ['Lune d’améthyste',320,20,6,175,'Charme',7,[[5,6],[4,5],[7,2]]],
+    ['Hallebarde du zénith',580,21,0,229,'Arme',11,[[3,8],[6,6],[7,3]]],
+    ['Bottes sidérales',480,22,2,208,'Pieds',9,[[4,7],[5,5],[7,2]]],
+    ['Boussole des confins',440,23,7,188,'Charme',8]
   ]
-  return {groups,stats,catalog,areas,enemies,patterns,classes,gear}
+  const materials=[
+    ['Herbe douce',3],['Gel azur',4],['Minerai de fer',5],['Croc sauvage',4],
+    ['Plume de soie',5],['Cristal nocturne',7],['Lingot solaire',13],['Perle astrale',22]
+  ]
+  return {groups,stats,catalog,areas,enemies,patterns,classes,gear,materials}
 })(typeof module!=='undefined'?require('./world.js'):World)
 if(typeof module!=='undefined') module.exports=Atlas

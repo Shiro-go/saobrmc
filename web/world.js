@@ -5,7 +5,8 @@
 const World=(()=>{
   const sprites=['aube','braise','sylve','azur','slime','wolf','golem','bat','skeleton','griffin','knight','dragon',
     'boar','cap','hare','crab','harpy','scorpion','wisp','cobra','sprig','mimic','jelly','beetle',
-    'turtle','fox','scarab','reaper','treant','engine','kraken','phoenix','panther','oni','stag','sovereign']
+    'turtle','fox','scarab','reaper','treant','engine','kraken','phoenix','panther','oni','stag','sovereign',
+    'orso','kael','lys','rin']
   // Ordre prévisible des techniques. Le manque d'endurance impose Second souffle.
   const patterns={
     traque:[0,1,2,0,4,5], charge:[0,4,5,1,2,0], rempart:[3,0,1,2,5,4],

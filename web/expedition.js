@@ -50,6 +50,9 @@ function foeInfo(id){
   const m=F.monster(id),entry=Atlas.enemies[id],cycle=Atlas.patterns[entry.pattern]
   modal(m.name,`<div class="foeCard landscape land${entry.floor}">${sprite(m.sprite,148,m.hue)}</div>
     <p>Niv. ${m.lv} · ${m.max} PV en solo · ${player.wins[id]} victoire${player.wins[id]>1?'s':''}</p>
+    <h2>Butin garanti</h2><div class="foeLoot">${ingredients(Town.drops(id))}</div>
+    ${view==='village'?button('bestiary',ico('ArrowLeft')+' Bestiaire','subtle'):''}
+    ${F.unlocked(player,id)?button('simulate',ico('Swords')+' Simuler au dojo','secondary full',id):''}
     <h2>Ses techniques</h2>
     ${[...new Set(cycle)].map(move=>{
       const [name,,,,detail,icon]=F.moves[move]
@@ -79,7 +82,7 @@ function world(){
         ${button('zone',ico('ChevronRight'),'glass',zone+1,'aria-label="Palier suivant" '+(zone>=player.stage?'disabled':''))}
       </div>
     </section>
-    <section class="trail row">${energyLine()}${campAction()}</section>
+    <section class="trail row">${energyLine()}${tonicTag()}${campAction()}</section>
     ${recovering()?'<p class="notice">Ton personnage récupère. Les duels et les activités restent disponibles.</p>':''}
     <div class="expeditions">
       <section class="panel pad hunt"><div class="row"><h2>Chasse</h2><span class="pill push">${count} / ${total} vaincus</span></div>
@@ -96,16 +99,22 @@ function world(){
         ${open?huntActions(true):'<p>Encore '+(total-count)+(total-count>1?' espèces':' espèce')+' à vaincre pour défier le boss.</p>'}
       </section>
     </div>
-    <div class="row bot">${button('bag',ico('Backpack')+' Inventaire','secondary')}${button('techniques','Préparer mes techniques','secondary')}${button('bossInfo',ico('Info')+' Règles des paliers','subtle')}</div>`
+    <div class="row bot">${button('bag',ico('Backpack')+' Inventaire','secondary')}${button('battles',ico('History')+' Historique','secondary')}${button('techniques','Préparer mes techniques','secondary')}${button('bossInfo',ico('Info')+' Règles des paliers','subtle')}</div>`
 }
 function afterBattle(b,result){
+  if(b.simulation)return '<p>Simulation terminée · Tes réserves et ta progression restent intactes.</p><div class="dojoEnd">'+
+    button('simulate',ico('Repeat2')+' Rejouer','secondary',b.id)+button('close','Quitter le dojo','primary')+'</div>'
+  if(b.lesson!==undefined)return '<div class="dojoEnd">'+
+    button('lesson',ico('Repeat2')+' Rejouer','secondary',b.lesson)+
+    (b.lesson<F.lessons.length-1?button('lesson','Leçon suivante '+ico('ArrowRight'),'primary',b.lesson+1):'')+
+    button('close','Quitter le dojo','subtle')+'</div>'
   if(b.id===-1)return button('close','Retour à l’arène','primary')
   const ready=room?.ready
   const victory=result?.nextFloor?'Palier '+(result.nextFloor+1)+' débloqué · '+areas[result.nextFloor].name:
     result?.win&&b.id===areas.at(-1).boss?'Les 15 paliers sont conquis !':''
   const next=room?(ready?button('ready',ready[room.me]?'Annuler mon vote':'Continuer en groupe','primary'):''):
     button('continue',ico('Swords')+' Continuer la chasse','primary')
-  return `<div class="afterBattle">${victory?'<p class="conquest">'+ico('Trophy')+' '+victory+'</p>':''}${recovering()?
+  return `<div class="afterBattle">${result?.loot?ingredients(result.loot):''}${victory?'<p class="conquest">'+ico('Trophy')+' '+victory+'</p>':''}${recovering()?
     '<p>Ton personnage récupère au camp. La chasse sera disponible à la fin du repos.</p>':
     energyLine()+(result?.win?'<small>Repars avec tes réserves actuelles. Un K.O. impose 10 min de repos.</small>':'')}
     ${ready?'<small>Départ quand tout le groupe est prêt · '+ready.filter(Boolean).length+' / '+ready.length+'</small>':
@@ -118,4 +127,30 @@ function activityMultiplier(group,date){
 }
 function adventureHelp(){
   modal('Les paliers','<p>Choisis un palier puis pars en chasse. En groupe, le tirage tient compte des espèces qui manquent à chacun. Bats les cinq espèces pour défier le boss. Touche un monstre pour découvrir ses techniques.</p><p>Tu gardes tes PV et ton endurance entre les combats. Le repos restaure les deux et suspend la chasse pendant 10 minutes. Un K.O. impose ce repos. La défaite coûte au plus 4 pièces.</p><p>Chaque boss jusqu’au quatorzième ouvre le palier suivant à tout le groupe. Seul le dernier coup donne son objet unique, une fois par personnage.</p>')
+}
+
+function battleBook(page){
+  const perPage=8,items=player.history,earned=F.earnedToday(player,today)
+  const pages=Math.max(1,Math.ceil(items.length/perPage))
+  page=Math.max(0,Math.min(pages-1,page))
+  const rows=items.slice(page*perPage,(page+1)*perPage).map(h=>{
+    const m=Number.isInteger(h.key)?Atlas.enemies[h.key]:null
+    const pic=m?sprite(m.sprite,55,m.hue):ico('Swords',31)
+    const result=h.win?'Victoire':h.neutral?'Sans vainqueur':h.neutral===false?'Défaite':'Sans victoire'
+    const details=[dateText(h.d,'short'),h.group?'Coop':null,Number.isInteger(h.rounds)?h.rounds+' tour'+(h.rounds>1?'s':''):null]
+    const loot=Array.isArray(h.loot)?h.loot.filter(row=>Array.isArray(row)&&Number.isInteger(row[0])&&Atlas.materials[row[0]]&&Number.isInteger(row[1])):[]
+    const goods=loot.map(([id,n])=>Atlas.materials[id][0]+' × '+n)
+    if(Number.isInteger(h.item)&&gear[h.item])goods.push('Objet obtenu · '+gear[h.item][0])
+    if(Number.isInteger(h.lost)&&gear[h.lost])goods.push('Objet perdu · '+gear[h.lost][0])
+    return `<div class="row report"><span class="reportPic">${pic}</span>
+      <div class="expand"><b>${m?m.name:'Duel'} · ${result}</b>
+      <small>${details.filter(Boolean).join(' · ')} · ${h.xp} XP${Number.isInteger(h.coins)?' · '+h.coins+' pièces':''}</small>
+      ${goods.length?'<small>'+goods.join(' · ')+'</small>':''}</div></div>`
+  }).join('')
+  modal('Historique des combats',`<b>XP de combat aujourd’hui</b>${meter(earned,F.xpLimit)}
+    ${earned>=F.xpLimit?'<p>Plafond atteint. Tu peux toujours gagner de l’XP avec ton journal.</p>':''}
+    <div class="list">${rows||'<p>Tes chasses et tes duels en ligne apparaîtront ici.</p>'}</div>
+    ${pages>1?`<div class="row bot">${button('battles',ico('ChevronLeft'),'secondary',page-1,'aria-label="Plus récents" '+off(!page))}
+      <span class="expand center">Page ${page+1} / ${pages}</span>
+      ${button('battles',ico('ChevronRight'),'secondary',page+1,'aria-label="Plus anciens" '+off(page+1===pages))}</div>`:''}`,true)
 }

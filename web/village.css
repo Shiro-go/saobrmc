@@ -1,0 +1,295 @@
+/* Place du marché */
+.good{background-image:url("art/goods.webp");background-size:600% 400%;image-rendering:auto}
+.residentPic{display:block;flex:none;aspect-ratio:1;background:url("art/residents.webp") var(--x) var(--y)/400% 200% no-repeat}
+.townBanner{border-radius:var(--radius);isolation:isolate;position:relative;overflow:hidden;padding:clamp(22px,3vw,40px);background:#372244 url("art/bourg.webp") center 59%/cover;color:#fff;box-shadow:inset 0 0 0 1px #ffffff2e}
+.townBanner:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#120c25ec,rgba(26,12,48,.65) 24%,transparent 62%),linear-gradient(0deg,#180b215c,transparent 45%)}
+.townBanner h1{font-size:clamp(32px,3.8vw,52px);letter-spacing:-1.6px;margin:6px 0 20px;text-shadow:0 2px 6px #18082870}
+.townBanner .kicker{color:#ffd990}
+.dayDeal{background:#1b112ccf;border:1px solid #ffc88d57;border-radius:12px;padding:8px 13px 8px 10px;color:#ffd78e;gap:12px;line-height:1.35;text-align:left;font-size:12px}
+.dayDeal b{display:block;color:white;font-size:15px}
+.dayDeal:hover{background:#2c1f3a}
+.residentsHead{margin:24px 0 15px;min-height:32px}
+.residents{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+.resident{display:block;text-align:left;transition:box-shadow .2s,transform .2s,border-color .2s}
+.resident:hover{border-color:var(--tone);transform:translateY(-3px);box-shadow:0 10px 24px #10092233}
+.sign{position:relative;display:flex;align-items:flex-end;isolation:isolate;overflow:hidden;aspect-ratio:1.9;background:#241d35;color:white}
+.sign .residentPic{position:absolute;height:119%;right:-2%;top:-3%;z-index:-2;transition:transform .35s ease;mask-image:linear-gradient(90deg,transparent,black 21%)}
+.resident:hover .residentPic{transform:scale(1.055)}
+.sign:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#19172b 1%,#19172b 37%,#19172b7a 51%,transparent 72%),linear-gradient(0deg,#0b0a2088,transparent 43%)}
+.residentName{padding:0 0 7% 7%;text-shadow:0 2px 7px #140b28}
+.residentName span{font-size:13px;font-weight:600;color:var(--tone)}
+.residentName b{display:block;font-size:clamp(23px,2.1vw,30px);letter-spacing:-.7px;line-height:1.25}
+.count{background:var(--tone);font-size:13px;font-weight:800;position:absolute;left:7%;top:12%;color:#21132d;border-radius:8px;padding:2px 8px}
+.serviceLink{padding:15px 7%;min-height:52px;font-weight:590;font-size:14px;gap:10px}
+.serviceLink>svg{color:var(--tone)}
+.light .serviceLink>svg{color:var(--accent)}
+.serviceLink .push{display:flex;color:var(--muted)}
+/* Comptoirs */
+.workshop{display:grid;grid-template-columns:minmax(230px,26%) minmax(0,1fr);align-items:start;gap:28px;margin-top:22px}
+.workshop aside{gap:14px}
+.keeper .residentPic{width:100%;mask-image:linear-gradient(black 68%,transparent)}
+.keeper>div{padding:0 22px 18px;margin-top:-36px;position:relative}
+.keeper small{color:var(--tone);font-weight:600;text-shadow:0 1px 5px #0e0e19}
+.light .keeper small{color:var(--accent);text-shadow:none}
+.keeper h2{margin:4px 0;font-size:25px}
+.keeper p{font-size:14px;margin:8px 0}
+.counter{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.counter>h1{font-size:26px;margin:3px 0 4px}
+.honor,.tonic{display:inline-flex;align-items:center;gap:6px;font-size:14px;color:var(--accent);font-weight:600}
+.honor{margin-top:7px}
+.stockPanel{padding:16px}
+.stockPanel h2{font-size:16px;margin-bottom:12px}
+.stockGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.stockGrid button{flex-direction:column;padding:7px}
+.recipeGrid,.adoption{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.recipe{padding:18px;display:grid;gap:16px;align-content:space-between}
+.recipe b{font-size:16px}
+.craft{justify-content:space-between;flex-wrap:wrap}
+.craft .primary{padding:10px 12px}
+.ingredients{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.component{display:inline-flex;align-items:center;justify-content:center;gap:4px;background:var(--sub);padding:5px 8px 5px 5px;border-radius:9px;color:var(--text);font-size:13px;font-weight:600;line-height:1.2}
+.component:hover{box-shadow:inset 0 0 0 1px var(--accent)}
+.short{color:#ffafa2}
+.light .short{color:#ab3028}
+.supply{padding:12px 0;border-top:1px solid var(--line);font-size:14px}
+.supply:last-child{padding-bottom:20px}
+.foeLoot{margin:10px 0 22px}
+.afterBattle>.ingredients{justify-content:center}
+.end .component{margin:0}
+/* Vente et rachat */
+.market .tabs{gap:8px}
+.market .tabs button{flex:1}
+.market .entry .expand{min-width:0;overflow-wrap:anywhere}
+.market .entry .secondary{padding:9px 13px}
+.marketHelp{font-size:14px;margin:15px 24px 4px}
+.buyback{padding:15px 24px;background:#9667fa13}
+.bonusPrice{color:var(--accent);font-weight:600}
+.saleQty{margin:18px 0;justify-content:center}
+.saleQty #saleCount{width:88px;padding:9px 5px;text-align:center;font-weight:650}
+.saleConfirm .primary{white-space:normal;flex-wrap:wrap}
+@media(max-width:410px){
+  .saleQty{gap:6px}
+  .saleQty .secondary{padding:10px}
+  .saleConfirm .primary,.saleConfirm .secondary{font-size:13px;padding:10px}
+}
+.saleItem{margin-top:10px;background:var(--sub);border-radius:14px;padding:12px}
+.primary .money,.light .primary .money{color:white}
+/* Contrats, dojo et refuge */
+.missions .heading,.distinctions .heading{padding-bottom:8px}
+.contract>small{font-size:14px}
+.contract>b{font-size:16px}
+.progress{margin:9px 0;gap:15px}
+.progress b{font-size:13px;color:var(--accent)}
+.progress .track{height:6px;background:var(--line)}
+.progress i{background:var(--accent)}
+.payout{gap:12px;flex-wrap:wrap;margin-top:12px}
+.payout>button{margin-left:auto}
+.festival{background:linear-gradient(120deg,#ffb05414,transparent 74%),var(--surface);padding:22px 24px;border-color:#dfa35455}
+.festival h2 svg{color:#eeaa58;vertical-align:-2px}
+.festival p{font-size:14px}
+.distinctions .entry>svg{color:var(--accent)}
+.beasts{border-top:1px solid var(--line)}
+.beasts summary{cursor:pointer;padding:14px 0;font-weight:600}
+.beasts summary span{float:right;color:var(--accent)}
+.lessons .residentPic{width:70px;border-radius:14px}
+.lessons b{font-size:17px}
+.lessons small:first-child{color:var(--accent);margin-bottom:3px}
+.dojoEnd{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.end .dojoEnd button{margin:12px 0 0}
+.adoption{grid-template-columns:repeat(3,minmax(0,1fr))}
+.adoption article{display:flex;align-items:center;flex-direction:column;padding:12px 14px 18px;background:radial-gradient(ellipse at 50% 34%,#9968ff23,transparent 72%),var(--surface)}
+.adoption small{flex:1;margin:7px 0 14px}
+.adoption h2{font-size:18px}
+.pet.companion{display:block;width:7%;background:none;transform:translate(-50%,-92%)}
+.pet.companion img{width:100%;display:block}
+@media(min-width:941px) and (max-width:1300px){
+  nav{gap:1.5vw}
+  nav button,.atHome nav button{gap:5px;font-size:13px}
+  .serviceLink{font-size:13px;padding:12px 6%;gap:7px}
+}
+@media(min-width:941px) and (max-width:1080px){
+  .brand span{display:none}
+  .residents{gap:12px}
+  .recipeGrid{grid-template-columns:1fr}
+}
+@media(max-width:940px){
+  .workshop{grid-template-columns:1fr;gap:18px}
+  .workshop aside{display:flex;align-items:center;flex-wrap:wrap}
+  .workshop aside .stockPanel{display:none}
+  .keeper{display:flex;align-items:center;width:100%;padding:14px;gap:15px}
+  .keeper .residentPic{width:110px;border-radius:13px;mask-image:none}
+  .keeper>div{margin:0;padding:0}
+  .keeper small{margin:0;color:var(--accent);text-shadow:none}
+  .keeper h2{font-size:19px;margin:2px 0}
+  .keeper p{font-size:13px;line-height:1.45;margin:4px 0 0}
+  .residents{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+  .serviceLink{font-size:13px;padding:12px;gap:6px}
+  .townBanner{background-position:center 55%}
+}
+@media(max-width:740px){
+  .recipeGrid{grid-template-columns:1fr}
+  .residents,.adoption{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sign{aspect-ratio:1.55}
+  .sign .residentPic{height:100%;top:0}
+  .counter>h1{font-size:22px}
+  .recipeGrid,.adoption,.counter{gap:11px}
+}
+@media(max-width:550px){
+  nav,.atHome nav{justify-content:space-around;gap:1px}
+  nav button,.atHome nav button{font-size:clamp(9px,2.35vw,11px);gap:5px;flex:0 1 auto;padding-inline:1px}
+  .townBanner{padding:20px 17px;border-radius:15px}
+  .townBanner h1{font-size:31px;letter-spacing:-1px;margin:4px 0 14px}
+  .townBanner .kicker{font-size:10px}
+  .townBanner:before{background:linear-gradient(90deg,#180f2ad9,transparent 87%)}
+  .dayDeal{font-size:10px;padding:5px 10px;gap:6px}
+  .dayDeal b{font-size:13px}
+  .residentsHead{margin:14px 0 10px}
+  .residentsHead h2,.missions h2,.festival h2,.distinctions h2{font-size:17px}
+  .resident,.adoption article{border-radius:13px}
+  .residents,.adoption{gap:10px}
+  .residentName span{font-size:11px}
+  .residentName b{font-size:21px}
+  .count{font-size:11px;padding:1px 5px}
+  .serviceLink{font-size:12px;min-height:42px;padding:9px}
+  .serviceLink .push{display:none}
+  .serviceLink>svg{width:16px}
+  .workshop{margin-top:14px}
+  .keeper .residentPic{width:80px}
+  .keeper{gap:10px;padding:12px}
+  .keeper small{display:none}
+  .market .tabs{padding:10px;gap:4px}
+  .market .tabs button,.market .entry .secondary,.buyback .secondary,.lessons .secondary,.payout>button{font-size:13px;gap:4px;padding:9px}
+  .market .entry,.buyback,.lessons .entry,.distinctions .entry{font-size:14px}
+  .marketHelp,.buyback,.festival{margin:0;padding:14px 14px 9px;font-size:13px}
+  .buyback,.festival{padding-bottom:14px}
+  .missions .heading,.distinctions .heading{padding:15px 14px 4px}
+  .recipe{padding:14px}
+  .recipe b{font-size:15px}
+  .component{font-size:12px;gap:2px;padding:5px}
+  .payout{gap:8px}
+  .payout .ingredients{flex-wrap:wrap}
+  .festival .payout>button{width:100%}
+  .lessons .residentPic{width:49px}
+  .lessons b{font-size:15px}
+  .adoption article{padding:8px 10px 14px}
+}
+@media(max-width:370px){
+  nav button,.atHome nav button{font-size:8.5px}
+  .serviceLink>svg,.market .tabs svg,.lessons .residentPic,.festival .pill,.distinctions .entry>svg{display:none}
+  .serviceLink{font-size:11.5px;padding:8px 5px;justify-content:center}
+  .residentName span{font-size:10px}
+  .residentName b{font-size:19px}
+  .sign{aspect-ratio:1.35}
+  .sign .residentPic{right:-10%}
+  .market .entry .pixel{max-width:33px}
+  .keeper .residentPic{width:62px}
+  .market .entry .secondary>svg{display:none}
+  .adoption button{padding:8px}
+}
+
+/* Quêtes personnelles et bannières */
+.errand{padding:13px 15px;flex:auto;text-align:left;width:100%;gap:12px}
+.errand svg{color:var(--accent)}
+.errand:hover{background:var(--hover);border-color:var(--accent)}
+.errand small{margin-top:0}
+.profileScene{position:relative;overflow:hidden;isolation:isolate;border-radius:13px;color:white;display:flex;align-items:center;justify-content:center;aspect-ratio:2}
+.profileScene:before,.profileScene:after{content:"";position:absolute;inset:0;z-index:-1}
+.profileScene:before{background:url("art/banners.webp") var(--x) var(--y) / 200% 400% no-repeat;transform:scale(1.015)}
+.profileScene:after{background:linear-gradient(0deg,#0d0629de,transparent 65%)}
+.character .profileScene{margin-bottom:13px}
+.character .profileScene img{max-height:88%;object-fit:contain;max-width:90%;width:auto}
+.character .profileScene .customFace{height:65%;border:2px solid #fff9}
+.profileScene .friendName{align-self:end;width:100%;padding:14px;text-shadow:0 2px 6px #0e082a}
+.profileScene .friendName small{color:#e6dcfc}
+.errandBody .profileScene,.bannerTile .profileScene{align-items:flex-start;justify-content:end;flex-direction:column;text-align:left;padding:14px;text-shadow:0 1px 5px #140628}
+.errandBody .profileScene{margin-bottom:16px}
+.errandBody .primary{margin:18px 0 8px}
+.errandBody .ingredients,.errandBody .honor{margin-top:8px}
+.planLinks{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}
+.bannerGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.bannerTile{border-radius:13px;overflow:hidden}
+.bannerTile .profileScene{gap:4px;padding:12px;font-size:15px}
+.bannerTile span{font-size:13px;display:flex;gap:5px;align-items:center}
+.bannerTile:hover .profileScene:before{transform:scale(1.08);transition:transform .35s ease}
+.bannerTile .profileScene:after{background:linear-gradient(0deg,#0c071efc,transparent 85%)}
+.bannerTile:disabled{opacity:1;outline:2px solid var(--accent)}
+@media(max-width:940px){
+  .workshop .errand{flex:1;min-width:min(100%,230px)}
+}
+@media(max-width:550px){
+  .workshop .errand{padding:9px 13px;font-size:14px}
+  .workshop aside{gap:9px}
+  .bannerTile .profileScene{padding:8px;font-size:13px;line-height:1.15}
+  .bannerTile span{font-size:11px}
+}
+@media(max-width:420px){
+  .bannerGrid{grid-template-columns:1fr}
+}
+
+.landscape.dojoScene:before{background:url("art/dojo.webp") center bottom / cover no-repeat}
+.gearInfo{text-align:left}
+.gearInfo svg{vertical-align:-2px;color:var(--muted)}
+.gearInfo:hover,.gearInfo:hover svg{color:var(--accent)}
+.deltas{display:grid;gap:8px;margin-bottom:15px}
+.deltas b{min-width:36px;text-align:right}
+.gain{color:#7decc0}
+.light .gain{color:#147356}
+.outfit{padding:14px 0;border-top:1px solid var(--line)}
+.outfitGear{margin-top:5px}
+.outfitGear small{margin:0}
+.outfit .bot{margin-top:10px}
+.trails{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px}
+.trails .landscape{padding:18px;border-radius:0}
+.trails .landscape b{font-size:17px}
+.trailContent{padding:12px}
+.trailContent .primary{margin-top:10px}
+.trailContent .ingredients{gap:4px}
+.trailContent .component{font-size:12px}
+@media(max-width:480px){
+  .pageTitle:has([data-act=presets]){gap:7px;flex-wrap:wrap}
+  .pageTitle [data-act=presets]{font-size:12px;gap:4px;padding:8px}
+  .character .bot .primary,.character .bot .secondary{font-size:13px;padding:10px}
+}
+@media(max-width:370px){
+  .pageTitle [data-act=presets] svg{display:none}
+  .pageTitle:has([data-act=presets]) h1{font-size:21px}
+}
+
+.nextRank{font-size:13px;font-weight:600;color:var(--accent)}
+.foeCard~.secondary.full{margin-bottom:18px}
+
+.townDot{position:absolute;background:#ffd477;box-shadow:0 0 0 2px var(--shade);width:8px;height:8px;border-radius:50%;top:calc(50% - 13px);left:13px}
+@media(max-width:940px){.townDot{top:3px;left:calc(50% + 5px)}}
+@media(prefers-reduced-motion:no-preference){
+  .townBanner:after{content:"";position:absolute;pointer-events:none;bottom:15%;left:43%;width:3px;height:3px;border-radius:50%;background:#ffdf92;box-shadow:58px 25px #ffe992,90px -44px #fff3a5,121px 8px #f7d092,148px -29px #fff2b0,204px 12px #fff4ad,270px -9px #ffe691,335px -42px #ffcf66,349px 9px #ffdeac,404px 6px #fff9a6,462px -39px #ffd774,560px 16px #f2bf75,619px -22px #feffc8;animation:lanternDust 5s ease-in-out infinite}
+  @keyframes lanternDust{0%{opacity:0;transform:translate(0,20px)}40%{opacity:1}100%{opacity:0;transform:translate(21px,-60px)}}
+}
+
+/* Bibliothèque d'Iris */
+.booksHead .profileScene{aspect-ratio:auto;min-height:110px;padding:18px;align-items:flex-start;justify-content:end;flex-direction:column;text-shadow:0 2px 6px #0e0429}
+.booksHead .profileScene:before{inset:-28% 0}
+.booksHead .profileScene:after{background:linear-gradient(90deg,#130921e6,transparent)}
+.booksHead b{font-size:20px}
+.booksHead span{color:#e2d5ff}
+.kanaLinks{margin:12px 0}
+.decks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.decks button{padding:14px;text-align:left;background:var(--sub)}
+.decks button:hover{border-color:var(--accent)}
+.decks .progress{margin-bottom:0}
+.decks .track{background:var(--border)}
+.modes{display:flex;flex-wrap:wrap;gap:8px}
+.modes button{flex:auto;font-size:13px}
+.vocab{padding:10px 0;border-top:1px solid var(--line);font-size:14px}
+.vocab b{font-size:18px}
+.vocab small{font-size:13px;margin:0}
+.flashcard{font-size:clamp(24px,6.6vw,36px);padding:30px 6px;margin:16px 0;text-align:center;background:radial-gradient(ellipse at 50% 0%,#8d5efd35,transparent),var(--sub);border-radius:14px;font-weight:600}
+.flashcard small{font-size:19px;color:var(--accent)}
+.wordChoices button{white-space:normal;overflow-wrap:anywhere;min-height:54px}
+.wordChoices[lang=ja] button{font-size:17px}
+@media(max-width:500px){
+  .decks button{padding:11px;font-size:14px}
+  .decks small,.decks .progress b{font-size:11px}
+  .vocab .expand{overflow-wrap:anywhere}
+  .booksHead b{font-size:17px}
+  .wordChoices button{padding:8px 5px}
+}

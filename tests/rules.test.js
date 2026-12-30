@@ -212,7 +212,8 @@ test('Enchaîner conserve les réserves, le repos bloque le PvE précisément di
 test('Le K.O. impose le repos et ne prend jamais plus de quatre pièces',()=>{
   const s=p(),now=32000
   s.gold=2;s.injury=G.hero(s).max-1
-  F.apply(s,{type:'fight',zone:0},start,now)
+  // La quatrième proie commence par parer. Choisir une attaque pour tester le K.O.
+  F.apply(s,{type:'fight',zone:0},start,now,()=>0)
   F.apply(s,{type:'move',id:5},start,now)
   eq.equal(s.fight.result.win,false)
   eq.equal(s.gold,0)
