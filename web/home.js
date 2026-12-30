@@ -29,16 +29,17 @@ function home(){
         <div class="embers"></div><div class="lantern"></div>
       </div>
       <button class="heroCard row" data-act="profile" aria-label="Fiche de ${esc(player.name)} · Niveau ${pr.lv}">
-        <span class="portrait"><i class="look${player.avatar}"></i></span>
+        <span class="portrait ${portraitSrc(player)?'personal':''}">${portraitSrc(player)?face(player,86):'<i class="look'+player.avatar+'"></i>'}</span>
         <span class="expand">
           <span class="row"><strong>${esc(player.name)}</strong><span class="push">Niv. ${pr.lv}</span></span>
           <span class="job">${classes[player.job][0]}</span>
-          ${bar('','PV',unit.max-player.injury,unit.max,'#ff6487')}
-          ${bar('','END',unit.energy-player.fatigue,unit.energy,'#50dfbb','stamina')}
+          ${bar('','PV',Math.max(1,unit.max-player.injury),unit.max,'#ff6487')}
+          ${bar('','END',Math.max(0,unit.energy-player.fatigue),unit.energy,'#50dfbb','stamina')}
           ${bar('','XP',pr.xp,pr.cost,'#ab7aff')}
         </span>
       </button>
       <div class="destination">
+        ${recovering()?campAction():''}
         <div class="kicker">${ico('MapPin',17)} PALIER ${player.stage+1} · ${region.toUpperCase()}</div>
         ${button('world',ico('MapPin',17)+esc(place),'place')}
         ${button('world',ico('Compass',20)+' Explorer','glass exploreBtn')}
@@ -77,7 +78,7 @@ function journal(){
     ${player.rest.includes(selected)?'<div class="notice">Jour de repos · aucune pénalité</div>':''}
     <div class="questList">${qs.length?qs.sort((a,b)=>complete(a)-complete(b)).map(questRow).join(''):'<p class="empty">Aucune quête prévue pour ce jour.</p>'}</div>
     <div class="row foot">${button('calendar','Voir le journal '+ico('ArrowRight'),'subtle')}
-    ${button(isNow?'rest':'today',isNow?ico('Leaf',16)+(player.rest.includes(today)?' Reprendre':' Repos'):'Aujourd’hui','subtle push')}</div>
+    ${button(isNow?'rest':'today',isNow?ico('Leaf',16)+(player.rest.includes(today)?' Reprendre':' Jour de repos'):'Aujourd’hui','subtle push')}</div>
   </div>`
 }
 
@@ -158,6 +159,7 @@ function questEditor(){
         ${field('stat','Caractéristique',choices(stats.slice(0,7).map(s=>s[0]),d.stat))}
       </div>
     </details>
+    <small id="rateHint"></small>
     <div class="reward row">
       ${ico('Sparkles',24)}<div><small>Gain estimé</small><output id="estimate" aria-live="polite"></output></div>
       <span class="row" id="statHint"></span>${iconButton('rewardInfo','Info','Comprendre le gain estimé')}
@@ -196,6 +198,7 @@ function bindQuestForm(){
     form.querySelector('.logNow').hidden=start!==d.date||start>today
     const key=[d.group,d.target,d.unit,start,fields.target.validity.valid].join('/')
     if(previewKey!==key){
+      $('#rateHint').textContent=groups[d.group][0]+' · Coefficient personnel '+activityMultiplier(d.group,start)
       $('#estimate').textContent=fields.target.validity.valid?'+'+estimateQuest(d)+' XP':'—'
       previewKey=key
     }

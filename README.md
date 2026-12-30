@@ -1,6 +1,6 @@
 # SAO — BRMC
 
-Un RPG en français où les activités du quotidien font progresser un personnage. Version jouable v0.1 pour un petit groupe d’amis. Les illustrations pixel art sont originales. Le projet n’est affilié à aucune licence de jeu ou d’anime.
+Un RPG en français où les activités du quotidien font progresser un personnage. Version jouable pour un petit groupe d’amis. Les illustrations pixel art sont originales. Le projet n’est affilié à aucune licence de jeu ou d’anime.
 
 ## Jouer
 
@@ -10,8 +10,11 @@ Ouvrir **index.html** dans un navigateur moderne, avec son répertoire **web** �
 - Choisir **Créer mon activité** pour saisir un nom, une quantité et une fréquence. Le jeu propose un objectif et estime le gain en XP. **Options avancées** permet de choisir le domaine et la caractéristique à entraîner.
 - Choisir **Ajouter à mes quêtes** pour planifier l'activité ou **Déjà fait ? Valider maintenant** pour l'ajouter et l'enregistrer en une fois. Le second choix est disponible uniquement si l’activité est prévue à la date sélectionnée et que cette date est déjà atteinte.
 - **Catalogue** propose 240 modèles à personnaliser. Si la recherche ne donne rien, **Créer mon activité** reprend le texte saisi. Le calendrier permet de planifier sur un an, de consulter l’historique et de corriger les sept derniers jours. Les jours sont calculés dans le fuseau Europe/Paris.
-- Dans Personnage, sélectionner le crayon pour changer l’avatar, le pseudo et l’affinité initiale. À partir du niveau 2, choisir sa classe. Toucher une caractéristique pour investir les points libres. Les révisions des kana sont accessibles depuis les maîtrises et les activités de japonais.
-- Dans Monde, battre chaque adversaire pour ouvrir le suivant. Brise-garde prépare un Estoc critique. La parade est utile quand le monstre annonce un coup lourd. Le camp rétablit les ressources. La boutique est dans Inventaire.
+- L’estimation d’XP tient compte du domaine et de l’effort cumulé dans ce domaine pendant les 28 jours précédents. À difficulté normale, sans historique et pour une première session de 30 minutes, la lecture donne 20 XP et la vie sociale 25 XP. Le coefficient peut diminuer de 18 % au maximum. Le bonus de régularité des 14 derniers jours reste indépendant. Les validations antérieures à la mise à jour gardent leur ancien barème.
+- Dans **Personnage → crayon**, importer un portrait PNG, JPEG ou WebP de 5 Mo maximum. Le navigateur le recadre au centre en PNG 128 × 128. Le sprite de combat animé reste au choix parmi les quatre personnages. Ce menu permet aussi de changer le pseudo et de choisir l’affinité initiale. À partir du niveau 2, choisir sa classe. Toucher une caractéristique pour investir les points libres. Les révisions des kana sont accessibles depuis les maîtrises et les activités de japonais.
+- Dans **Monde**, choisir le palier puis **Chasser en solo** ou **En groupe**. Au départ, le jeu privilégie l’espèce qu’il manque au plus grand nombre de joueurs. À égalité, les deux espèces ont la même probabilité. Battre les deux déverrouille le boss. Sa défaite donne accès au palier suivant à tout le groupe, son objet unique revient au dernier coup.
+- Après une victoire, **Continuer la chasse** conserve les PV et l’endurance restants. En groupe, chaque joueur doit confirmer pour repartir ensemble. Revenir au monde ne soigne pas le personnage. Le repos le soigne et suspend le PvE pendant 10 minutes. Un K.O. impose ce repos. Les duels et le journal restent disponibles. Le **Jour de repos** du journal évite les pénalités d’inactivité et n’a aucun effet sur le combat.
+- Brise-garde prépare un Estoc critique. La parade est utile quand le monstre annonce un coup lourd. La boutique est dans Inventaire.
 - L’arène locale permet un duel amical à deux sur le même appareil. Ce duel de démonstration utilise deux profils de combat identiques sans modifier la progression.
 - Après chaque tour, les coups, les parades et les ripostes apparaissent dans leur ordre de résolution. **Passer** affiche immédiatement la fin du tour. **Paramètres → Désactiver les animations** mémorise ce choix sur l’appareil. Le jeu respecte aussi la préférence système de réduction des animations.
 
@@ -29,9 +32,15 @@ Ouvrir http://127.0.0.1:8787 sur la machine hôte. Le site attend la vérificati
 
 Les comptes en ligne démarrent séparément des sauvegardes locales. Un compte peut exporter son état en JSON pour le reprendre hors ligne. Le serveur refuse d’importer des sauvegardes créées par le navigateur.
 
+Dans **Amis**, ajouter un joueur par son pseudo de connexion ou son numéro précédé de `#`. Une fois la demande acceptée, les amis voient le portrait, la classe, le niveau, le palier, les caractéristiques et les objets équipés. Ils ne voient ni les tâches ni le journal. Retirer un ami révoque son accès au portrait et annule les invitations en attente entre les deux joueurs.
+
+**Inviter** propose une chasse sur un palier commun. **Duel** propose un duel amical. L’hôte peut aussi inviter un ami depuis un salon, y compris pour un boss. Les invitations sont visibles dans **Amis** pendant dix minutes au maximum et disparaissent au lancement ou quand le salon est complet.
+
 Dans l’arène, créer un duel puis transmettre le code du salon en privé. L’invité rejoint via Arène → Rejoindre. L’hôte lance la partie. Le mode à enjeu requiert des objets du marchand non équipés que l’adversaire ne possède pas, une liste visible et une double confirmation. L’abandon ou un délai dépassé peut faire perdre l’objet. Si personne ne joue dans le délai de 45 secondes, le duel est nul.
 
-Pour la coopération, l’hôte sélectionne **En groupe** dans Monde. Les invités choisissent **Rejoindre un groupe** depuis l’accueil ou Monde puis saisissent le code du salon. Ils doivent avoir accès à la rencontre. Un abandon en coopération arrête le combat pour tous. Un délai individuel en coopération déclenche Second souffle si un autre participant a joué.
+Pour la coopération à deux, trois ou quatre joueurs, l’hôte sélectionne **En groupe** dans Monde. Les invités choisissent **Rejoindre un groupe** depuis l’accueil ou Monde puis saisissent le code du salon. Ils doivent avoir accès à la rencontre. Un abandon en coopération arrête le combat pour tous. Un délai individuel en coopération déclenche Second souffle si un autre participant a joué.
+
+Les comptes, les amitiés, les invitations, les portraits, les blessures, la fin du repos et les salons sont conservés dans la base SQLite. Au démarrage, le serveur ajoute les tables manquantes à la base existante. Pour tester dans une base séparée, lancer `BRMC_DATA="$PWD/data-test" PORT=8788 node server.js` dans une copie du dépôt et ouvrir une fenêtre privée pour isoler le cookie.
 
 ### Hébergement privé
 
@@ -53,13 +62,14 @@ Conserver l’invitation dans le gestionnaire de secrets de l’hôte. Les sessi
 node --test tests/*.test.js
 ```
 
-Les tests couvrent la progression, les corrections, le catalogue, la création avec validation immédiate, les combats, les récompenses, les salons, le contrôle des enjeux, le serveur HTTP avec base isolée et les parcours d’interface avec un DOM simulé. Pour vérifier le rendu, ouvrir le campement sur ordinateur et sur mobile, tester une recherche dans le catalogue puis saisir une activité avec les options avancées.
+Les tests couvrent la progression, les corrections, le catalogue, la création avec validation immédiate, les combats, les récompenses, les salons, le contrôle des enjeux, le repos, les invitations, la confidentialité des portraits, la réouverture d’une base temporaire, le serveur HTTP avec base isolée et les parcours d’interface avec un DOM simulé. Pour vérifier le rendu, ouvrir le campement sur ordinateur et sur mobile, tester une recherche dans le catalogue puis saisir une activité avec les options avancées.
 
 ## Structure et limites
 
 - **web/catalog.js** contient les activités et le contenu du monde. **web/core.js** contient les règles de progression. **web/fight.js** résout les tours et distribue les récompenses. Ces modules sont partagés entre les deux modes.
 - **web/app.js** et **web/style.css** gèrent l'interface et les sauvegardes locales. **web/home.js** et **web/home.css** regroupent le campement, le journal et l’éditeur d’activité. **server.js** stocke les comptes, les journaux privés et les salons. Les choix en cours restent cachés jusqu'à la résolution.
+- **web/expedition.js** gère le monde et la fin des combats. **web/community.js** gère les portraits et la liste d’amis. **web/expedition.css** contient leurs styles. **social.js** stocke les relations et les invitations côté serveur.
 - **web/motion.js** et **web/motion.css** animent le campement et le dernier tour résolu. Chaque image de **web/art/frames/** est un PNG transparent de 128 × 128 px, avec une ligne de sol à 119 px. Remplacer les images en conservant les noms et le point d’appui. Après toute modification, relancer le serveur pour actualiser les fichiers en mémoire et exécuter `node build.js` pour reconstruire la version autonome.
 - Paramètres d'essai : 40 XP générales de combat par jour au maximum, 2 points libres par niveau, 6 emplacements de techniques, un exemplaire de chaque objet de boss par personnage. Les dégâts sont déterministes. La première version a trois paliers, neuf rencontres et dix classes en plus de l’aventurier.
-- L’affinité remplace temporairement le questionnaire complet. Le campement affiche l’un des quatre avatars choisis dans Personnage. Les maîtrises d’armes distinctes, les arbres de spécialisation, les échanges directs, la gestion d'amis, les quêtes collectives hors combat, l'administration et la détection des sessions qui se chevauchent restent à développer. Les activités déclarées reposent sur la confiance. Le serveur n’est pas déployé par le dépôt.
+- L’affinité remplace temporairement le questionnaire complet. Le campement affiche l’un des quatre avatars choisis dans Personnage. Les maîtrises d’armes distinctes, les arbres de spécialisation, les échanges directs, les quêtes collectives hors combat, l'administration et la détection des sessions qui se chevauchent restent à développer. Les activités déclarées reposent sur la confiance. Le serveur n’est pas déployé par le dépôt.
 - Les pictogrammes de navigation sont issus de Lucide. Voir [la licence](web/lucide-LICENSE.txt).

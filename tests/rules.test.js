@@ -35,7 +35,7 @@ test('Quatre jours réguliers et fractionnement sans doublon',()=>{
   for(let i=0;i<4;i++)log(steady,id,120,G.offset(start,i))
   eq.equal(G.progress(whole,start).realXP,G.progress(split,start).realXP)
   eq.equal(G.progress(whole,start).realXP,139)
-  eq.ok(Math.abs(G.progress(steady,G.offset(start,3)).realXP-242)<2)
+  eq.equal(G.progress(steady,G.offset(start,3)).realXP,240)
 })
 test('Repos et condition récupérable',()=>{
   const s=p()
@@ -63,11 +63,17 @@ function takeTurn(b,index=0){
   const m=[2,4].includes(F.intent(b))?3:enemy.open>=b.round?2:1
   return F.available(u,m)?m:5
 }
+function startHunt(s,id){
+  const now=Math.max(Date.now(),s.restUntil||0)
+  if(s.injury||s.fatigue)F.apply(s,{type:'camp'},G.day(),now)
+  F.apply(s,{type:'fight',zone:Math.floor(id/3),boss:id%3===2},G.day(),now+F.restMs,()=>0)
+  eq.equal(s.fight.id,id)
+}
 test('Reprise d’un combat et progression du palier 1',()=>{
   let s=p()
-  eq.throws(()=>F.apply(s,{type:'fight',id:2}))
+  eq.throws(()=>F.apply(s,{type:'fight',zone:0,boss:true}))
   for(let id=0;id<3;id++){
-    F.apply(s,{type:'camp'});F.apply(s,{type:'fight',id})
+    startHunt(s,id)
     while(!s.fight.end){
       s=JSON.parse(JSON.stringify(s))
       F.apply(s,{type:'move',id:takeTurn(s.fight)})
@@ -77,11 +83,11 @@ test('Reprise d’un combat et progression du palier 1',()=>{
     F.apply(s,{type:'close'})
   }
   eq.equal(s.battleXP,40);eq.ok(s.bag.includes(6));eq.equal(s.stage,1)
-  eq.ok(F.canEnter(s,3))
+  eq.ok(F.canEnter(s,3,s.restUntil))
 })
 test('Boss coop à quatre, un seul objet pour le dernier coup',()=>{
   const all=Array.from({length:4},p)
-  all.forEach(s=>s.wins[1]++)
+  all.forEach(s=>{s.wins[0]++;s.wins[1]++})
   const b=F.encounter(all,2)
   while(!b.end)F.resolve(b,all.map((_,i)=>takeTurn(b,i)))
   eq.equal(b.victor,'team')
@@ -113,7 +119,7 @@ test('Les trois paliers sont franchissables, le dernier reste accessible',()=>{
   F.apply(s,{type:'equip',id:2})
   F.apply(s,{type:'job',id:1})
   for(let id=0;id<9;id++){
-    F.apply(s,{type:'camp'});F.apply(s,{type:'fight',id})
+    startHunt(s,id)
     while(!s.fight.end){
       const u=s.fight.units[0]
       F.apply(s,{type:'move',id:u.hp<250&&u.pots?9:takeTurn(s.fight)})
@@ -124,4 +130,92 @@ test('Les trois paliers sont franchissables, le dernier reste accessible',()=>{
   }
   eq.equal(s.stage,2)
   eq.ok([6,7,8].every(id=>s.bag.includes(id)))
+})
+test('Les gains dépendent du domaine, du volume des 28 derniers jours et de la régularité',()=>{
+  const s=p()
+  G.doAction(s,{type:'create',name:'Aider un voisin',group:11,icon:3,target:30,unit:'min',repeat:'daily'},start)
+  eq.equal(G.preview(s,s.quests[0],start,start),20)
+  eq.equal(G.preview(s,s.quests.at(-1),start,start),25)
+  log(s,6,30)
+  eq.equal(G.progress(s,start).realXP,25)
+  eq.equal(G.activityRate(s,11,start),1.25)
+  eq.equal(G.activityRate(s,0,G.offset(start,1)),1)
+  for(let i=1;i<28;i++)log(s,6,30,G.offset(start,i))
+  const day=G.offset(start,28),prev=G.progress(s,day).realXP
+  const factor=G.activityRate(s,11,day),estimate=G.preview(s,s.quests.at(-1),day,day)
+  eq.ok(factor>1.25*.82&&factor<1.25)
+  eq.ok(estimate>25)
+  log(s,6,30,day)
+  eq.equal(G.progress(s,day).realXP-prev,estimate)
+  eq.equal(G.activityRate(s,11,G.offset(day,29)),1.25)
+})
+test('Les anciennes validations conservent leur calcul même après modification',()=>{
+  const s=p()
+  for(let i=0;i<4;i++){
+    const d=G.offset(start,i)
+    s.quests[0].target=120
+    s.log[d]={1:{amount:120,diff:2,quality:2}}
+  }
+  const last=G.offset(start,3)
+  eq.equal(G.progress(s,last).realXP,242)
+  log(s,1,120,last)
+  eq.equal(G.progress(s,last).realXP,242)
+  eq.equal(s.log[last][1].xpVersion,1)
+  log(s,1,120,G.offset(last,1))
+  eq.equal(s.log[G.offset(last,1)][1].xpVersion,2)
+})
+test('Choix du palier, tirage et priorité aux espèces encore à vaincre',()=>{
+  const s=p(),a=p()
+  eq.throws(()=>F.apply(s,{type:'fight',id:1}))
+  for(const zone of [-1,1,2,3,0.5])eq.throws(()=>F.apply(s,{type:'fight',zone}))
+  for(const id of [0,1]){
+    const hero=p()
+    F.apply(hero,{type:'fight',zone:0,id:1-id},start,100,()=>id)
+    eq.equal(hero.fight.id,id)
+  }
+  s.wins[0]=1
+  eq.equal(F.hunt([a,s],0,100,()=>0).id,1)
+  eq.throws(()=>F.apply(s,{type:'fight',zone:0,boss:true}))
+  s.wins[1]=1
+  eq.equal(F.hunt([s],0,100,()=>0).id,0)
+  eq.throws(()=>F.hunt([s,a],2,100))
+  F.apply(s,{type:'fight',zone:0,boss:true})
+  eq.equal(s.fight.id,2)
+})
+test('Enchaîner conserve les réserves, le repos bloque le PvE précisément dix minutes',()=>{
+  const s=p(),now=123000
+  F.apply(s,{type:'fight',zone:0},start,now,()=>0)
+  eq.throws(()=>F.apply(s,{type:'continue'},start,now))
+  while(!s.fight.end)F.apply(s,{type:'move',id:0},start,now)
+  const {hp,sp}=s.fight.units[0]
+  eq.ok(s.injury>0&&s.fatigue>0)
+  const save=structuredClone(s)
+  F.apply(s,{type:'continue'},start,now,()=>0)
+  eq.equal(s.fight.id,1)
+  eq.equal(s.fight.units[0].hp,hp)
+  eq.equal(s.fight.units[0].sp,sp)
+  eq.throws(()=>F.apply(s,{type:'camp'},start,now))
+  F.apply(save,{type:'camp'},start,now)
+  eq.equal(save.restUntil,now+600000)
+  eq.equal(save.fight,null)
+  eq.equal(save.fatigue+save.injury,0)
+  eq.throws(()=>F.apply(save,{type:'camp'},start,now))
+  eq.throws(()=>F.apply(save,{type:'fight',zone:0},start,now+599999))
+  eq.throws(()=>F.encounter([p(),save],0,now))
+  eq.equal(F.encounter([p(),save],-1,now).id,-1)
+  log(save,1,30)
+  F.apply(save,{type:'fight',zone:0},start,now+600000)
+  eq.equal(save.fight.units[0].hp,save.fight.units[0].max)
+})
+test('Le K.O. impose le repos et ne prend jamais plus de quatre pièces',()=>{
+  const s=p(),now=32000
+  s.gold=2;s.injury=G.hero(s).max-1
+  F.apply(s,{type:'fight',zone:0},start,now)
+  F.apply(s,{type:'move',id:5},start,now)
+  eq.equal(s.fight.result.win,false)
+  eq.equal(s.gold,0)
+  eq.throws(()=>F.apply(s,{type:'continue'},start,now))
+  F.apply(s,{type:'close'},start,now)
+  eq.equal(F.resting(s,now),600000)
+  eq.throws(()=>F.apply(s,{type:'fight',zone:0},start,now))
 })

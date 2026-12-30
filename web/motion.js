@@ -277,6 +277,6 @@ const Motion=(()=>{
     }
     ctx.restore()
   }
-  return {files,traveler,stage,idle,prepare,play,timeline,stop}
+  return {files,frame,traveler,stage,idle,prepare,play,timeline,stop}
 })()
 if(typeof module!=='undefined')module.exports=Motion

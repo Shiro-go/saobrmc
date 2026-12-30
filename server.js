@@ -4,6 +4,7 @@ const http = require('node:http')
 const {readFileSync,mkdirSync}=require('node:fs')
 const {join}=require('node:path')
 const {DatabaseSync}=require('node:sqlite')
+const {crc32,inflateSync}=require('node:zlib')
 const {randomBytes,randomInt,scrypt,timingSafeEqual,createHash}=require('node:crypto')
 const derive=require('node:util').promisify(scrypt)
 const Game=require('./web/core')
@@ -14,13 +15,34 @@ const secret=bytes=>randomBytes(bytes).toString('hex')
 const digest=s=>createHash('sha256').update(s).digest('hex')
 const lifetime=86400000*14
 const publicFiles=new Map(['index.html','web/style.css','web/home.css','web/app.js','web/home.js','web/catalog.js','web/core.js',
-  'web/icons.js','web/fight.js','web/motion.js','web/motion.css',...Motion.files,
+  'web/icons.js','web/fight.js','web/motion.js','web/motion.css','web/community.js','web/expedition.js','web/expedition.css',...Motion.files,
   'web/lucide-LICENSE.txt',...['sky','camp','activities','travelers','slime','valley','items','heroes'].map(s=>'web/art/'+s+'.webp')]
   .map(path=>['/'+path,readFileSync(join(__dirname,path))]))
 // Seule la page servie par Node requiert un compte, même si l’API tarde à répondre.
 const index=publicFiles.get('/index.html').toString()
 publicFiles.set('/index.html',index.replace('<body>','<body data-online>'))
 const types={html:'text/html; charset=utf-8',webp:'image/webp',png:'image/png',css:'text/css',js:'application/javascript',txt:'text/plain'}
+
+// Un portrait arrive déjà recadré par le navigateur. Vérifier les blocs et
+// borner la décompression avant de l’enregistrer et de le servir aux amis.
+function checkPortrait(value){
+  const png=Buffer.from(value.slice(22),'base64')
+  const invalid='Portrait PNG invalide.'
+  const channels={0:1,2:3,3:1,4:2,6:4}[png[25]]
+  assert(channels&&png[24]===8&&png[26]===0&&png[27]===0&&png[28]===0,invalid)
+  const image=[]
+  for(let i=8;i<png.length;){
+    const end=i+8+png.readUInt32BE(i),type=png.toString('latin1',i+4,i+8)
+    assert(end+4<=png.length&&crc32(png.subarray(i+4,end))===png.readUInt32BE(end),invalid)
+    assert(type!=='acTL'&&(type!=='IHDR'||i===8)&&(type!=='IEND'||end+4===png.length),invalid)
+    if(type==='IDAT')image.push(png.subarray(i+8,end))
+    i=end+4
+  }
+  const stride=1+128*channels,size=128*stride
+  const pixels=inflateSync(Buffer.concat(image),{maxOutputLength:size})
+  assert(pixels.length===size,invalid)
+  for(let i=0;i<size;i+=stride)assert(pixels[i]<=4,invalid)
+}
 
 function startServer({file,invite,secure=false,turnTime=45000}){
   assert(invite&&invite.length>=12,'Invitation trop courte')
@@ -44,6 +66,10 @@ function startServer({file,invite,secure=false,turnTime=45000}){
   function assign(id,code){sql('UPDATE players SET room=? WHERE id=?').run(code,id)}
   function load(code){const row=sql('SELECT state FROM rooms WHERE code=?').get(code);return row?JSON.parse(row.state):null}
 
+  const social=require('./social')(db,read,load)
+  const roll=()=>randomInt(2)
+  const canContinue=r=>r.fight?.end&&r.fight.victor==='team'&&r.id>=0&&
+    r.ids.every(uid=>current(uid)===r.code&&!Fight.resting(read(uid)))
   function stakes(r){
     if(r.id!==-1||r.ids.length!==2)return [[],[]]
     const players=r.ids.map(read)
@@ -107,35 +133,52 @@ function startServer({file,invite,secure=false,turnTime=45000}){
         const {slots,skills,used,...visible}=unit
         return visible
       })}
-      room={me,agree:r.agree,pool:r.pool,code:r.code,id:r.id,names:r.names,fight,picked:r.picks[me]!=null,until:r.until,result:r.results?.[me]}
+      const together=canContinue(r)
+      room={me,ready:together?(r.ready||r.ids.map(()=>false)):null,agree:r.agree,pool:r.pool,code:r.code,id:r.id,names:r.names,fight,picked:r.picks[me]!=null,until:r.until,result:r.results?.[me]}
+      if(me===0&&!fight){
+        room.pending=social.pending(r.code)
+        room.members=r.ids
+      }
     }
-    return {player:read(id),room}
+    const player=read(id)
+    if(player.picture){player.portrait=social.portrait(player,id);delete player.picture}
+    return {player,room,social:social.state(id),serverTime:Date.now()}
   }
   function action(id,a){
     const p=read(id)
     assert(a.revision===p.revision,'Partie actualisée, réessaie.')
     const code=current(id),r=load(code)
     if(!r){
-      if(a.type==='host'||a.type==='join'){
+      if(['addFriend','acceptFriend','removeFriend','declineInvite'].includes(a.type)){
+        assert(!p.fight)
+        if(a.type==='declineInvite')social.respond(id,a.code)
+        else social.contact(id,a)
+        write(id,p)
+      }else if(a.type==='host'||a.type==='join'||a.type==='acceptInvite'){
         assert(!p.fight)
         let group
         if(a.type==='host'){
-          assert(a.id===-1||Fight.canEnter(p,a.id))
+          const target=a.id===-1?-1:Fight.destination(p,a)
           let code
           do{code=secret(4).toUpperCase()}while(load(code))
-          group={code,id:a.id,ids:[],names:[],picks:[],fight:null}
+          group={code,id:target,ids:[],names:[],picks:[],fight:null}
         }else{
           assert(typeof a.code==='string')
+          if(a.type==='acceptInvite')social.respond(id,a.code)
           group=load(a.code)
           assert(group&&!group.fight&&group.ids.length<(group.id===-1?2:4),'Salon complet, introuvable ou déjà lancé.')
-          assert(group.id===-1||Fight.canEnter(p,group.id),'Rencontre verrouillée.')
+          assert(group.id===-1||Fight.canEnter(p,group.id),'Repos en cours ou rencontre verrouillée.')
+          if(a.type==='join')social.dismiss(id,group.code)
         }
         group.ids.push(id);group.names.push(p.name);group.picks.push(null)
         group.agree=group.ids.map(()=>false)
         group.pool=stakes(group)
+        if(a.type==='host'&&a.uid!==undefined)social.invite(id,a.uid,group)
+        if(group.ids.length===(group.id===-1?2:4))social.clearRoom(group.code)
         assign(id,group.code);saveRoom(group);write(id,p)
       }else{
-        Fight.apply(p,a)
+        Fight.apply(p,a,Game.day(),Date.now(),roll)
+        if(a.type==='profile'&&a.picture)checkPortrait(p.picture)
         write(id,p)
       }
       return
@@ -143,7 +186,9 @@ function startServer({file,invite,secure=false,turnTime=45000}){
     assert(code===a.roomCode,'Salon modifié')
     const me=r.ids.indexOf(id)
     assert(me>=0)
-    if(a.type==='consent'){
+    if(a.type==='inviteFriend'){
+      social.invite(id,a.uid,r)
+    }else if(a.type==='consent'){
       assert(!r.fight&&r.id===-1&&r.ids.length===2&&r.pool.every(list=>list.length))
       assert(JSON.stringify(a.pool)===JSON.stringify(r.pool)&&JSON.stringify(a.names)===JSON.stringify(r.names),'Enjeu modifié')
       r.agree[me]=a.accept===true
@@ -152,8 +197,22 @@ function startServer({file,invite,secure=false,turnTime=45000}){
       assert(me===0&&!r.fight&&r.ids.length>=2)
       assert(!r.agree.some(Boolean)||r.agree.every(Boolean),'Les deux joueurs doivent accepter le même enjeu.')
       assert(a.staked===r.agree.every(Boolean)||(!a.staked&&!r.agree.some(Boolean)),'Enjeu modifié')
-      r.fight=Fight.encounter(r.ids.map(read),r.id)
+      r.fight=Fight.hunt(r.ids.map(read),r.id,Date.now(),roll)
+      social.clearRoom(code)
       r.until=Date.now()+turnTime
+      saveRoom(r)
+    }else if(a.type==='ready'){
+      assert(canContinue(r),'Le groupe ne peut plus repartir.')
+      r.ready??=r.ids.map(()=>false)
+      r.ready[me]=!r.ready[me]
+      write(id,p)
+      if(r.ready.every(Boolean)){
+        r.id=Math.floor(r.id/3)*3
+        r.fight=Fight.hunt(r.ids.map(read),r.id,Date.now(),roll)
+        r.until=Date.now()+turnTime
+        r.picks=r.ids.map(()=>null)
+        delete r.ready;delete r.results
+      }
       saveRoom(r)
     }else if(a.type==='move'){
       assert(r.fight&&!r.fight.end&&r.until>Date.now()&&r.fight.round===a.round&&r.picks[me]===null,'Tour terminé ou action déjà envoyée.')
@@ -161,7 +220,11 @@ function startServer({file,invite,secure=false,turnTime=45000}){
       r.picks[me]=a.id
       if(r.ids.every((_,i)=>r.picks[i]!==null||!r.fight.units[i].hp))step(r)
       else saveRoom(r)
-    }else if(a.type==='exit'){
+    }else if(a.type==='exit'||a.type==='camp'){
+      if(a.type==='camp'){
+        assert(r.id>=0&&r.fight?.end)
+        Fight.apply(p,a);write(id,p)
+      }
       if(r.fight&&!r.fight.end){
         r.fight.end=true
         r.fight.victor=r.id===-1?1-me:null
@@ -170,6 +233,7 @@ function startServer({file,invite,secure=false,turnTime=45000}){
       }
       assign(id,null)
       if(!r.fight){
+        if(me===0)social.clearRoom(code)
         for(const arr of [r.ids,r.names,r.picks])arr.splice(me,1)
         r.agree=r.ids.map(()=>false);r.pool=stakes(r)
         saveRoom(r)
@@ -205,7 +269,7 @@ function startServer({file,invite,secure=false,turnTime=45000}){
     const send=(code,v)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(v))}
     res.setHeader('X-Content-Type-Options','nosniff')
     res.setHeader('Referrer-Policy','no-referrer')
-    res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
+    res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
     if(req.method==='GET'&&publicFiles.has(path)){
       if(path.endsWith('.png'))res.setHeader('Cache-Control','public, max-age=3600')
       else if(!path.endsWith('.webp'))res.setHeader('Cache-Control','no-cache')
@@ -216,12 +280,21 @@ function startServer({file,invite,secure=false,turnTime=45000}){
     try{
       const token=digest(req.headers.cookie?.match(/(?:^|; *)brmc=([0-9a-f]{64})/)?.[1]||'')
       const session=sql('SELECT uid FROM sessions WHERE token=? AND expires>?').get(token,Date.now())
+      if(req.method==='GET'&&/^\/api\/portrait\/\d+$/.test(path)){
+        const owner=Number(path.split('/').pop())
+        if(!session||(session.uid!==owner&&!social.friends(owner,session.uid)))return send(404,{error:'Introuvable'})
+        const picture=read(owner).picture
+        if(!picture)return send(404,{error:'Introuvable'})
+        res.writeHead(200,{'Content-Type':'image/png'})
+        return res.end(Buffer.from(picture.slice(22),'base64'))
+      }
       if(path==='/api/state'&&req.method==='GET')return send(200,session?snapshot(session.uid):{player:null})
       if(req.method!=='POST'||!['/api/action','/api/login','/api/logout'].includes(path))return send(404,{error:'Introuvable'})
       assert(req.headers['content-type']==='application/json'&&(!req.headers.origin||new URL(req.headers.origin).host===req.headers.host))
       let text=''
       req.setEncoding('utf8')
-      for await(const part of req){text+=part;assert(text.length<=8192)}
+      const limit=session&&path==='/api/action'?104096:8192
+      for await(const part of req){text+=part;assert(text.length<=limit)}
       const data=JSON.parse(text)
       if(path==='/api/login')return send(200,await login(data,res,req.socket.remoteAddress))
       if(!session)return send(401,{error:'Session expirée. Recharge la page.'})

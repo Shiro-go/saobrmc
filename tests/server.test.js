@@ -5,12 +5,17 @@ const G=require('../web/core')
 const {randomUUID}=require('node:crypto')
 const {once}=require('node:events')
 const invite=randomUUID(),password=randomUUID()
-async function setup(t,turnTime=45000){
-  const server=startServer({file:':memory:',invite,turnTime})
-  server.listen(0,'127.0.0.1')
-  await once(server,'listening')
-  t.after(()=>server.close())
-  const root='http://127.0.0.1:'+server.address().port
+async function setup(t,turnTime=45000,file=':memory:'){
+  let server,root
+  const restart=async()=>{
+    if(server)await new Promise(resolve=>server.close(resolve))
+    server=startServer({file,invite,turnTime})
+    server.listen(0,'127.0.0.1')
+    await once(server,'listening')
+    root='http://127.0.0.1:'+server.address().port
+  }
+  await restart()
+  t.after(()=>new Promise(resolve=>server.close(resolve)))
   async function client(name){
     let cookie='',state
     async function request(url,body,expected=200){
@@ -24,9 +29,10 @@ async function setup(t,turnTime=45000){
     }
     await request('login',{name,password,invite})
     const action=(a,expected)=>request('action',{revision:state.player.revision,roomCode:state.room?.code,round:state.room?.fight?.round,...a},expected)
-    return {action,request,get:()=>request('state'),get player(){return state.player},get room(){return state.room}}
+    return {action,request,get:()=>request('state'),get player(){return state.player},get room(){return state.room},
+      get social(){return state.social},image:uid=>fetch(root+'/api/portrait/'+uid,{headers:{Cookie:cookie}})}
   }
-  return {root,client}
+  return {root,client,restart}
 }
 test('Serveur privé, session, persistance, concurrence et filtrage des fichiers',async t=>{
   const {root,client}=await setup(t)
@@ -38,6 +44,7 @@ test('Serveur privé, session, persistance, concurrence et filtrage des fichiers
   eq.equal((await fetch(root+'/data/game.db')).status,404)
   eq.equal((await fetch(root+'/server.js')).status,404)
   for(const [path,type] of [['home.css','text/css'],['home.js','application/javascript'],
+    ['expedition.css','text/css'],['community.js','application/javascript'],['expedition.js','application/javascript'],
     ['motion.css','text/css'],['motion.js','application/javascript'],['art/frames/aube_block.png','image/png'],
     ...['camp','travelers','slime','activities'].map(name=>['art/'+name+'.webp','image/webp'])]){
     const res=await fetch(root+'/web/'+path)
@@ -97,13 +104,13 @@ test('Duel synchronisé, techniques cachées et récompense unique',async t=>{
 })
 test('Salon coopératif et fin de rencontre',async t=>{
   const {client}=await setup(t),a=await client('Alpha'),b=await client('Bravo')
-  await a.action({type:'host',id:0});await b.action({type:'join',code:a.room.code})
+  await a.action({type:'host',zone:0});await b.action({type:'join',code:a.room.code})
   await a.action({type:'launch'});await b.get()
   while(!a.room.fight.end){
     await a.action({type:'move',id:0});await b.action({type:'move',id:0})
     await a.get()
   }
-  eq.equal(a.player.wins[0],1);eq.equal(b.player.wins[0],1)
+  eq.equal(a.player.wins[a.room.fight.id],1);eq.equal(b.player.wins[a.room.fight.id],1)
   eq.equal(a.room.fight.round,b.room.fight.round)
   await b.action({type:'exit'});await a.action({type:'exit'})
 })
@@ -130,4 +137,182 @@ test('Enjeu vérifié par les deux parties et transfert unique',async t=>{
   eq.equal(a.room.result.item,2)
   await a.action({type:'exit'})
   eq.deepEqual(a.player.bag,[0,1,2])
+})
+test('Amitié sur invitation, profil limité et contrôle d’accès au portrait',async t=>{
+  const {client,root}=await setup(t),a=await client('Alpha'),b=await client('Bravo'),c=await client('Charlie')
+  const uid=a.social.id,profile={type:'profile',name:'Aube',avatar:2}
+  const png=require('node:fs').readFileSync('web/art/frames/aube_idle_1.png')
+  const broken=Buffer.from(png)
+  broken[broken.length-20]^=1
+  await a.action({...profile,picture:'data:image/png;base64,'+broken.toString('base64')},400)
+  await a.action({...profile,picture:'data:image/svg+xml,<svg/>'},400)
+  await a.action({...profile,picture:'data:image/png;base64,SGVsbG8='},400)
+  await a.action({...profile,picture:'data:image/png;base64,'+png.toString('base64')})
+  await a.action({type:'record',id:1,amount:30})
+  eq.equal(a.player.picture,undefined)
+  eq.equal(a.player.portrait.owner,uid)
+  eq.equal((await a.image(uid)).status,200)
+  eq.equal((await fetch(root+'/api/portrait/'+uid)).status,404)
+  await a.action({type:'addFriend',name:'Alpha'},400)
+  await b.action({type:'addFriend',name:'aLpHa'})
+  await b.action({type:'acceptFriend',uid},400)
+  await a.get()
+  eq.equal(a.social.received[0].id,b.social.id)
+  eq.equal(a.social.received[0].values,undefined)
+  eq.equal((await b.image(uid)).status,404)
+  await a.action({type:'acceptFriend',uid:b.social.id})
+  await b.get()
+  const card=b.social.friends[0]
+  eq.equal(card.name,'Aube')
+  eq.deepEqual(card.values,G.progress(a.player).values)
+  eq.deepEqual(card.portrait,a.player.portrait)
+  for(const key of ['picture','quests','log','gold','history','restUntil','skills','bag'])eq.ok(!(key in card))
+  const image=await b.image(uid)
+  eq.equal(image.headers.get('content-type'),'image/png')
+  eq.equal(image.headers.get('cache-control'),'no-store')
+  eq.deepEqual(Buffer.from(await image.arrayBuffer()),png)
+  eq.equal((await c.image(uid)).status,404)
+  await b.action({type:'removeFriend',uid})
+  eq.equal((await b.image(uid)).status,404)
+  await a.get()
+  eq.equal(a.social.friends.length,0)
+  await a.action({...profile,picture:null})
+  eq.equal((await a.image(uid)).status,404)
+})
+test('Invitation directe, destinataire vérifié et nouvelle chasse par vote unanime',async t=>{
+  const {client}=await setup(t),a=await client('Alpha'),b=await client('Bravo'),c=await client('Charlie')
+  const uid=b.social.id
+  await a.action({type:'host',zone:0,uid},400)
+  await a.action({type:'addFriend',name:'#'+uid})
+  await b.action({type:'acceptFriend',uid:a.social.id})
+  await a.action({type:'host',zone:0,uid})
+  eq.deepEqual(a.room.pending,[uid])
+  const {code}=a.room
+  await b.get()
+  eq.equal(b.social.invites[0].code,code)
+  await c.action({type:'acceptInvite',code},400)
+  await b.action({type:'acceptInvite',code})
+  eq.equal(b.social.invites.length,0)
+  eq.deepEqual(b.room.names,['Alpha','Bravo'])
+  await a.action({type:'launch'})
+  await b.get()
+  const first=a.room.fight.id
+  while(!a.room.fight.end){
+    await a.action({type:'move',id:0})
+    await b.action({type:'move',id:0})
+    await a.get()
+  }
+  eq.equal(a.room.result.win,true)
+  const injury=a.player.injury
+  await a.action({type:'ready'})
+  eq.deepEqual(a.room.ready,[true,false])
+  eq.ok(a.room.fight.end)
+  await a.action({type:'ready'})
+  eq.deepEqual(a.room.ready,[false,false])
+  await a.action({type:'ready'})
+  await b.action({type:'ready'})
+  await a.get()
+  eq.equal(a.room.fight.round,1)
+  eq.equal(a.room.fight.id,1-first)
+  eq.equal(a.room.fight.units[0].hp,a.room.fight.units[0].max-injury)
+  await b.action({type:'exit'})
+  await a.get()
+  eq.equal(a.room.ready,null)
+  await a.action({type:'ready'},400)
+  await a.action({type:'exit'})
+})
+test('Invitation à un duel, refus puis renvoi, départ de l’hôte et suppression de l’amitié',async t=>{
+  const {client}=await setup(t),a=await client('Alpha'),b=await client('Bravo')
+  const uid=b.social.id
+  await a.action({type:'addFriend',name:'Bravo'})
+  await b.action({type:'acceptFriend',uid:a.social.id})
+  await a.action({type:'host',id:-1,uid})
+  let {code}=a.room
+  await b.get()
+  eq.equal(b.social.invites[0].id,-1)
+  await b.action({type:'declineInvite',code})
+  await a.get()
+  eq.deepEqual(a.room.pending,[])
+  await b.action({type:'acceptInvite',code},400)
+  await a.action({type:'inviteFriend',uid})
+  await a.action({type:'inviteFriend',uid},400)
+  await b.action({type:'acceptInvite',code})
+  eq.equal(b.room.id,-1)
+  await b.action({type:'exit'})
+  await a.action({type:'inviteFriend',uid})
+  await a.action({type:'exit'})
+  await b.get()
+  eq.deepEqual(b.social.invites,[])
+  await a.action({type:'host',id:-1,uid})
+  await b.action({type:'removeFriend',uid:a.social.id})
+  eq.deepEqual(b.social.invites,[])
+  await b.action({type:'acceptInvite',code:a.room.code},400)
+})
+test('Le serveur impose le repos après reconnexion et autorise les activités et duels',async t=>{
+  const {client}=await setup(t),a=await client('Alpha'),b=await client('Bravo')
+  await a.action({type:'fight',zone:0})
+  while(!a.player.fight.end)await a.action({type:'move',id:0})
+  eq.ok(a.player.fight.result.win)
+  const now=Date.now()
+  await a.action({type:'camp',restUntil:0})
+  eq.ok(a.player.restUntil>=now+600000)
+  const until=a.player.restUntil
+  await a.request('logout',{})
+  await a.request('login',{name:'Alpha',password})
+  eq.equal(a.player.restUntil,until)
+  await a.action({type:'fight',zone:0,now:until+1000,restUntil:0},400)
+  await a.action({type:'host',zone:0},400)
+  await b.action({type:'host',zone:0})
+  await a.action({type:'join',code:b.room.code},400)
+  await b.action({type:'exit'})
+  await a.action({type:'record',id:1,amount:30})
+  await a.action({type:'host',id:-1})
+  await b.action({type:'join',code:a.room.code})
+  await a.action({type:'launch'})
+  eq.equal(a.room.fight.id,-1)
+  eq.equal(a.player.restUntil,until)
+})
+test('La base SQLite conserve les amis, les invitations, le résultat du combat et le repos',async t=>{
+  const fs=require('node:fs'),path=require('node:path')
+  const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'brmc-test-'))
+  const {client,restart}=await setup(t,45000,path.join(dir,'game.db'))
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
+  const a=await client('Alpha'),b=await client('Bravo')
+  await a.action({type:'addFriend',name:'Bravo'})
+  await b.action({type:'acceptFriend',uid:a.social.id})
+  await a.action({type:'record',id:1,amount:30})
+  await a.action({type:'host',zone:0,uid:b.social.id})
+  const {code}=a.room
+  await restart()
+  await a.get();await b.get()
+  eq.equal(a.social.friends[0].name,'Bravo')
+  eq.equal(b.social.invites[0].code,code)
+  eq.equal(G.progress(a.player).realXP,20)
+  await b.action({type:'acceptInvite',code})
+  await a.action({type:'launch'})
+  while(!a.room.fight.end){
+    await b.get()
+    await a.action({type:'move',id:0})
+    await b.action({type:'move',id:0})
+    await a.get()
+  }
+  await a.action({type:'camp'})
+  const remaining=a.player.restUntil
+  await restart()
+  await a.get();await b.get()
+  eq.equal(a.player.restUntil,remaining)
+  eq.equal(b.room.ready,null)
+  eq.equal(b.room.fight.end,true)
+  await b.action({type:'ready'},400)
+  await a.action({type:'fight',zone:0},400)
+})
+test('Une entrée par code retire l’invitation en attente du salon',async t=>{
+  const {client}=await setup(t),a=await client('Alpha'),b=await client('Bravo')
+  await a.action({type:'addFriend',name:'Bravo'})
+  await b.action({type:'acceptFriend',uid:a.social.id})
+  await a.action({type:'host',zone:0,uid:b.social.id})
+  await b.action({type:'join',code:a.room.code})
+  await a.get()
+  eq.deepEqual(a.room.pending,[])
+  eq.deepEqual(b.social.invites,[])
 })

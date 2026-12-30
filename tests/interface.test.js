@@ -10,6 +10,7 @@ function boot(storage=new Map(),fetch){
   const el=id=>elements[id]??={innerHTML:'',value:'',classList:{add(){},remove(){},toggle(){}},
     addEventListener(){},showModal(){this.open=true},close(){this.open=false}}
   const editor=el('#new')
+  el('#appearance').querySelector=el
   editor.querySelector=el
   editor.querySelectorAll=()=>[]
   editor.elements={name:{setCustomValidity(){}},target:{validity:{valid:true}},unit:{},stat:{},group:{},other:el('other')}
@@ -17,7 +18,7 @@ function boot(storage=new Map(),fetch){
     document:{querySelector:id=>['#clock','#deadline'].includes(id)?null:el(id),
       body:{hasAttribute:k=>k==='data-online'&&!!fetch,classList:{toggle(){}}},addEventListener:(k,fn)=>handlers[k]=fn},
     localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},
-    window:{scrollTo(){}},fetch,structuredClone,console,
+    window:{scrollTo(){}},fetch,structuredClone,console,atob,btoa,
     FormData:class{constructor(form){return Object.entries(form.fields)}},
     setInterval(){},clearTimeout(){},setTimeout(){},confirm(){return true},
     alert(message){throw Error(message)}
@@ -231,7 +232,11 @@ test('Écrans, validation, persistance, combat, inventaire et duel local', async
   await click('buy',2);await click('gear');await click('equip',2)
   eq.ok(run('player.worn.includes(2)'))
   await click('world');eq.match(main.innerHTML,/Goutte azur/)
-  await click('fight',0);await click('move',1);await click('move',2);await click('move',0)
+  await click('fight',0)
+  for(const move of [1,2,0,4,0,0]){
+    if(run('player.fight.end'))break
+    await click('move',move)
+  }
   eq.match(main.innerHTML,/Victoire/)
   await click('close');await click('arena');await click('localduel')
   await click('move',1);eq.match(main.innerHTML,/À toi/)
@@ -264,4 +269,70 @@ test('Une sauvegarde JSON exportée est restaurée et les données de journal so
   await run('const backup=JSON.stringify(player);player=G.create();restore({target:{files:[{size:backup.length,text:async()=>backup}]}})')
   eq.ok(run('player.bag.includes(2)'))
   eq.equal(run('pr.realXP'),20)
+})
+test('Monde · les réserves et le compte à rebours survivent au rechargement',async()=>{
+  const storage=new Map()
+  const {main,run,click}=boot(storage)
+  await click('world')
+  eq.match(main.innerHTML,/Chasser en solo/)
+  eq.doesNotMatch(main.innerHTML,/data-act="boss"/)
+  eq.match(main.innerHTML,/slime_idle_1.png/)
+  await click('fight')
+  while(!run('player.fight.end'))await click('move',0)
+  eq.match(main.innerHTML,/Continuer la chasse/)
+  eq.match(main.innerHTML,/Se reposer · 10 min/)
+  await click('camp')
+  eq.match(main.innerHTML,/data-rest-clock/)
+  const resumed=boot(storage)
+  eq.match(resumed.main.innerHTML,/data-rest-clock/)
+  await resumed.click('world')
+  eq.match(resumed.main.innerHTML,/data-act="fight" data-id="0" disabled/)
+  resumed.run('serverOffset=600001;refreshCamp()')
+  eq.doesNotMatch(resumed.main.innerHTML,/data-rest-clock/)
+  eq.doesNotMatch(resumed.main.innerHTML,/data-act="fight" data-id="0" disabled/)
+})
+test('Amis · navigation, demande, profil privé, invitation et duel',async()=>{
+  const player=boot().run('G.create("Yuki")')
+  const contact={name:'Lune',id:4,lv:3,stage:0,values:[100,100,100,100,100,100,100,100],avatar:0,job:0,worn:[0]}
+  const social={id:1,received:[],sent:[],friends:[contact],invites:[]}
+  const actions=[]
+  const ui=boot(new Map(),async(url,init)=>{
+    if(init.body)actions.push(JSON.parse(init.body))
+    return Response.json({player,social,room:null})
+  })
+  await settled()
+  await ui.click('friends')
+  eq.match(ui.main.innerHTML,/Ajouter un ami/)
+  social.received.push({id:3,name:'<b>Nom</b>',avatar:1})
+  social.invites.push({code:'ABC1D200',expires:Date.now()+600000,name:'Lune',id:0})
+  await ui.run('poll()')
+  eq.match(ui.main.innerHTML,/&lt;b&gt;Nom/)
+  eq.match(ui.main.innerHTML,/Rejoindre/)
+  await ui.click('friendCard',4)
+  eq.match(ui.dialog.innerHTML,/Force/)
+  eq.doesNotMatch(ui.dialog.innerHTML,/Lire un livre/)
+  await ui.click('friendHunt',4)
+  eq.match(ui.dialog.innerHTML,/Palier 1/)
+  eq.doesNotMatch(ui.dialog.innerHTML,/Palier 2/)
+  await ui.click('dismiss')
+  await ui.click('acceptInvite','ABC1D200')
+  eq.equal(actions.at(-1).code,'ABC1D200')
+  await ui.click('friendDuel',4)
+  eq.equal(actions.at(-1).uid,4)
+  eq.equal(actions.at(-1).id,-1)
+})
+test('Portrait · choix indépendant du sprite et sauvegarde locale',async()=>{
+  const {run,click,dialog,main}=boot()
+  await click('profile')
+  await click('edit')
+  eq.match(dialog.innerHTML,/Importer un portrait/)
+  eq.match(dialog.innerHTML,/Sprite de combat/)
+  const picture='data:image/png;base64,'+fs.readFileSync('web/art/frames/aube_idle_1.png','base64')
+  await run("act({type:'profile',name:'Lune',avatar:2,picture:"+JSON.stringify(picture)+"})")
+  eq.match(main.innerHTML,/class="customFace"/)
+  await run('const backup=JSON.stringify(player);player=G.create();restore({target:{files:[{size:backup.length,text:async()=>backup}]}})')
+  eq.equal(run('player.picture'),picture)
+  await click('world');await click('fight')
+  eq.match(main.innerHTML,/sylve_idle_1.png/)
+  eq.doesNotMatch(main.innerHTML,/customFace/)
 })

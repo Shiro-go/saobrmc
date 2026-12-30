@@ -5,7 +5,7 @@ const G=Game, F=Fight, main=$('#main'), dlg=$('#modal'), topbar=$('#top')
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const ico=(name,size=18)=>`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]||icons.Star}</svg>`
 const art=(n,size=36,sheet='items')=>`<i class="pixel ${sheet}" style="width:${size}px;--x:${n%4*100/3}%;--y:${Math.floor(n/4)*100/3}%"></i>`
-const sprite=(n,size=145)=>art(n,size,'heroes')
+const sprite=(n,size=145)=>'<img class="pixel portraitSprite" width="'+size+'" data-cycle="idle" data-sprite="'+n+'" alt="" src="'+Motion.frame(n,'idle_1')+'">'
 const money=n=>`<span class="money">${art(12,21)} ${n}</span>`
 const button=(key,title,css='',id='',attr='')=>`<button type="button" class="${css}" data-act="${key}" data-id="${id}" ${attr}>${title}</button>`
 const iconButton=(key,icon,alt,id='',css='')=>button(key,ico(icon,20),'icon '+css,id,`title="${alt}" aria-label="${alt}"`)
@@ -21,6 +21,7 @@ const storeKey='brmc-v1', get=(key,fallback)=>{try{return JSON.parse(localStorag
 let saving=true
 function save(key,value){try{localStorage.setItem(key,JSON.stringify(value))}catch{saving=false}}
 const online=document.body.hasAttribute('data-online')
+if(online)nav.push(['friends','Users','Amis'])
 const clockKey=online?'brmc-online-clock':'brmc-clock'
 let player=null,pref=get('prefs',{}),timer=null
 let view='home',today=G.day(),selected=today,zone=0,pr,unit,flash,room=null,busy=false
@@ -59,7 +60,7 @@ function attributes(short=false){
 function profile(){
   return `<div class="layout profile"><aside>
     <section class="panel character">${heading('UserRound','Personnage',iconButton('edit','Pencil','Modifier le profil'))}
-      <div class="center">${sprite(player.avatar,175)}<h2>${esc(player.name)}</h2>
+      <div class="center">${face(player,175)}<h2>${esc(player.name)}</h2>
       <p>${classes[player.job][0]} · Niv. ${pr.lv}</p></div>
       ${bar(art(15,21),'XP',pr.xp,pr.cost,'#b482ff')}
       <div class="row bot">${button('jobs','Classes','primary')}${button('techniques','Techniques','secondary')}${button('edit',ico('Pencil'),'secondary','','aria-label="Personnaliser"')}</div>
@@ -87,25 +88,7 @@ function inventory(){
   }).join('')}
   <div class="entry row">${art(9,42)}<div class="expand"><b>Potion de soin × ${player.pots}</b><small>Restaure 30 % des PV pendant le combat</small></div>
   ${tab==='shop'?button('potion',money(12),'secondary','',player.gold<12?'disabled':''):''}</div></section>
-  <aside><section class="panel character center">${sprite(player.avatar,165)}<h2>${esc(player.name)}</h2><p>${player.worn.map(i=>gear[i][0]).join(' · ')}</p></section>${attributes(true)}</aside></div>`
-}
-function world(){
-  return `<div class="pageTitle row"><h1>Monde</h1><div class="row worldActions">${online?button('join',ico('Users')+' Rejoindre un groupe','secondary'):''}${button('camp',ico('Tent')+' Se reposer','secondary')}</div></div>
-    <div class="floors">${areas.map(([name,place],i)=>`<button data-act="zone" data-id="${i}" class="landscape area land${i} ${zone===i?'current':''}" ${i>player.stage?'disabled':''}>
-      <span class="kicker">${ico(player.stage>=i?'MapPin':'Lock',15)} PALIER ${i+1}</span><b>${name}</b></button>`).join('')}</div>
-    <div class="row sectionTitle"><h2>${areas[zone][1]}</h2><span class="hint push">${unit.max-player.injury} / ${unit.max} PV</span></div>
-    <div class="floors">${[0,1,2].map(rank=>{
-      const id=zone*3+rank,e=F.monster(id),ok=F.canEnter(player,id)
-      return `<section class="panel monster center ${ok?'':'locked'}">
-        <span class="pill">${['Commun','Élite','Boss'][rank]} · Niv. ${e.lv}</span>
-        ${sprite(e.sprite,152)}
-        <h2>${e.name}</h2>
-        <p>${e.max} PV · ${player.wins[id]} victoire(s)</p>
-        ${ok?button('fight',ico('Swords')+' Combattre','primary',id):'<span class="hint">Bats '+areas[zone][rank+1]+' pour débloquer</span>'}
-        ${ok&&online?button('cooperate','En groupe','secondary',id):''}
-      </section>`
-    }).join('')}</div>
-    <div class="row bot">${button('bag',ico('Backpack')+' Inventaire','secondary')}${button('techniques','Préparer mes techniques','secondary')}${button('bossInfo',ico('Info')+' Règles des paliers','subtle')}</div>`
+  <aside><section class="panel character center">${face(player,165)}<h2>${esc(player.name)}</h2><p>${player.worn.map(i=>gear[i][0]).join(' · ')}</p></section>${attributes(true)}</aside></div>`
 }
 let hot=null,seat=0,hiddenMove=null,curtain=false
 function wager(){
@@ -116,9 +99,11 @@ function wager(){
     ${button('consent',room.agree[room.me]?'Retirer mon accord':'Accepter cet enjeu','secondary')}</div>`
 }
 function arena(){
-  if(room&&!room.fight)return `<section class="panel center lobby"><h2>${room.id<0?'Duel entre amis':'Groupe · '+F.monster(room.id).name}</h2>
+  if(room&&!room.fight)return `<section class="panel center lobby"><h2>${room.id<0?'Duel entre amis':locationName(room.id)}</h2>
     <p>Code à partager</p><h1>${room.code}</h1>
     <p>${room.names.map(esc).join(' · ')}</p>
+    ${room.pending?.length?'<small>Invitations en attente · '+community.friends.filter(p=>room.pending.includes(p.id)).map(p=>esc(p.name)).join(', ')+'</small>':''}
+    ${room.me===0&&room.names.length<(room.id<0?2:4)?button('chooseInvite',ico('Users')+' Inviter un ami','secondary'):''}
     ${wager()}
     ${room.me===0&&room.names.length>1?button('launch',room.agree.every(Boolean)?'Jouer avec enjeu':'Commencer','primary','',room.agree.some(Boolean)&&!room.agree.every(Boolean)?'disabled':''):'<p>En attente des autres joueurs…</p>'}
     ${button('exit','Quitter le salon','secondary')}</section>`
@@ -155,7 +140,7 @@ function combat(b,playing){
     </div>
     ${ally.length&&b.id!==-1?'<p>Alliés · '+ally.map(a=>name(a)+' '+a.hp+' PV').join(' · ')+'</p>':''}
     ${b.end&&!playing?`<section class="panel end center"><h1>${result}</h1>${r?`<p>+${r.xp} XP · ${r.coins} pièces ${r.item!=null?' · Objet obtenu : '+gear[r.item][0]:r.lost!=null?' · Objet perdu : '+gear[r.lost][0]:''}</p>`:''}
-      ${button('close',b.id===-1?'Retour à l’arène':'Retour au monde','primary')}</section>`:
+      ${afterBattle(b,r)}</section>`:
       `<div class="row sectionTitle"><h2>${playing?'Tour en cours…':waiting?'En attente…':'Ton action'}</h2>
       ${b.id>=0&&!playing?'<span class="pill">Intention · '+F.moves[F.intent(b)][0]+'</span>':''}</div>
       <div class="moves">${[...new Set([...u.slots,5,9])].map(id=>{
@@ -186,6 +171,7 @@ function render(){
   if(!player)return
   document.body.classList.toggle('light',!!pref.light)
   const fight=hot||room?.fight||player.fight
+  waitingForCamp=!!recovering()
   const playing=Motion.prepare(fight,hot?'local':room?.code||'solo')&&!pref.noMotion
   document.body.classList.toggle('noMotion',!!pref.noMotion)
   const atHome=view==='home'&&!fight&&!room
@@ -194,12 +180,12 @@ function render(){
   pr=G.progress(player,today);unit=G.hero(player)
   topbar.innerHTML=`<div class="shell row">
     <button class="brand row" data-act="home">${logo}<span>SAO <i>/</i> <b>BRMC</b></span></button>
-    <nav aria-label="Navigation principale">${nav.map(([key,icon,title])=>button(key,ico(icon,19)+title,view===key?'current':'')).join('')}</nav>
+    <nav aria-label="Navigation principale">${nav.map(([key,icon,title])=>button(key,ico(icon,19)+title+(key==='friends'?'<span id="friendCount" '+(unread()?'':'hidden')+'>'+unread()+'</span>':''),view===key?'current':'')).join('')}</nav>
     <div class="tools row">${button('bag',money(player.gold),'balance','','aria-label="Inventaire et monnaie"')}
     ${iconButton('sound',pref.sound?'Volume2':'VolumeX',pref.sound?'Couper le son':'Activer le son')}${iconButton('settings','Settings','Paramètres')}</div>
     </div>`
   main.innerHTML=(!saving?'<div class="notice">Stockage indisponible. Exporte ta sauvegarde avant de quitter.</div>':'')+
-    (fight?combat(fight,playing):room?arena():({home,profile,bag:inventory,world,arena})[view]())
+    (fight?combat(fight,playing):room?arena():({home,profile,bag:inventory,world,arena,friends})[view]())
   if(playing)playTurn(fight)
   else if(!pref.noMotion)Motion.idle()
   if(atHome&&draft)bindQuestForm()
@@ -221,6 +207,7 @@ function record(q){
   modal(esc(q.name),`<form id="record" data-id="${q.id}">
     <label>Progression sur ${q.target} ${q.unit}<input required type="number" min="0" max="${q.target}" name="amount" value="${done?.amount??q.target}"></label>
     ${time?button('timer',ico(elapsed?'Pause':'Timer')+(elapsed?'<span id="clock"></span> · Arrêter et reporter':'Démarrer le chrono'),'secondary',q.id):''}
+    <small>${groups[q.group][0]} · coefficient personnel ${done&&!done.xpVersion||done?.xpVersion===1?'×1,00 (ancienne validation)':activityMultiplier(q.group,selected)}</small>
     ${field('diff','Difficulté ressentie',choices(G.difficulties,done?.diff??2))}
     ${field('quality','Résultat',choices(G.outcomes,done?.quality??2))}
     ${q.group===1?button('kana',art(2,24)+' Réviser les kana','secondary'):''}
@@ -240,9 +227,11 @@ function calendar(){
 function showDay(d){draft=null;selected=d;hide();view='home';render()}
 function appearance(){
   modal('Personnalisation',`<form id="appearance"><label>Pseudo<input name="name" required maxlength="18" value="${esc(player.name)}"></label>
-    <div class="avatars">${[0,1,2,3].map(i=>`<label><input type="radio" name="avatar" value="${i}" ${player.avatar===i?'checked':''}>${sprite(i,90)}</label>`).join('')}</div>
+    ${portraitEditor()}
+    <b>Sprite de combat</b><div class="avatars">${[0,1,2,3].map(i=>`<label><input type="radio" name="avatar" value="${i}" ${player.avatar===i?'checked':''}>${sprite(i,90)}</label>`).join('')}</div>
     ${player.origin==null?field('origin','Affinité de départ · +8 permanents','<option value="">Choisir plus tard</option>'+choices(stats.slice(0,7).map(s=>s[0]),-1)):''}
     <button class="primary">Enregistrer</button></form>`)
+  bindPortrait()
 }
 function techniques(){
   modal('Techniques · '+selectedSlots.length+' / 6',`<div class="list">${F.moves.slice(0,9).map(([name,cost,,,desc,icon],i)=>
@@ -308,8 +297,10 @@ function answerKana(id){
   series.feedback=(correct?'Correct · ':'Réponse précédente · ')+pair
   tick(correct);nextKana()
 }
-function download(){
-  const url=URL.createObjectURL(new Blob([JSON.stringify(player)],{type:'application/json'}))
+async function download(){
+  let copy
+  try{copy=await exportPlayer(player)}catch{toast('Export impossible. Vérifie ta connexion.');return}
+  const url=URL.createObjectURL(new Blob([JSON.stringify(copy)],{type:'application/json'}))
   const a=document.createElement('a');a.href=url;a.download='BRMC-'+today+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)
 }
 async function restore(e){
@@ -320,6 +311,8 @@ async function restore(e){
     const p=JSON.parse(await file.text())
     G.requireThat(p.format===1&&p.fight===null&&Array.isArray(p.quests)&&Array.isArray(p.history))
     const clean=G.create(p.name)
+    if(p.picture)clean.picture=G.picture(p.picture)
+    if(p.restUntil)clean.restUntil=G.integer(p.restUntil,0,Number.MAX_SAFE_INTEGER)
     clean.quests=[]
     for(const k of ['start','next','log','rest','wins','duels','losses','history','points','origin','avatar','job','gold','bag','worn','slots','skills','classes','stage','injury','fatigue','pots','battleXP','revision'])clean[k]=p[k]
     const dateOk=d=>typeof d==='string'&&G.offset(d,0)===d
@@ -357,6 +350,8 @@ function sync(data){
     document.body.classList.toggle('auth',false)
   }
   player=data.player;room=data.room
+  serverOffset=data.serverTime?data.serverTime-Date.now():0
+  community=data.social||null
   if(room)view='arena'
 }
 async function act(a,msg){
@@ -373,6 +368,7 @@ async function act(a,msg){
       F.apply(copy,a,today);player=copy;save(storeKey,player)
     }
     if(a.type==='create')draft=null
+    if(a.type==='camp')view='world'
     hide();render()
     if(a.type==='record'||a.type==='archive'||(a.type==='create'&&a.complete)){
       if(timer&&timer.id===a.id&&timer.date===a.date){timer=null;save(clockKey,null);render()}
@@ -393,6 +389,7 @@ async function act(a,msg){
 }
 function login(message='',signup=false){
   Motion.prepare(null)
+  community=portraitDraft=null;serverOffset=0;waitingForCamp=false
   hide()
   draft=null;document.body.classList.toggle('atHome',false)
   player=room=hot=pr=unit=timer=series=hiddenMove=null
@@ -448,7 +445,8 @@ document.addEventListener('submit',async e=>{
   if(!player)return
   if(f.id==='new'&&draft)return submitQuest(e.submitter?.value==='complete')
   if(f.id==='record')await act({type:'record',id:+f.dataset.id,amount:+v.amount,diff:+v.diff,quality:+v.quality,date:selected})
-  if(f.id==='appearance')await act({type:'profile',name:v.name,avatar:+v.avatar,origin:v.origin?+v.origin:null},'Personnage enregistré')
+  if(f.id==='friendForm')await act({type:'addFriend',name:v.name},'Demande envoyée')
+  if(f.id==='appearance'&&!$('#pictureFile').disabled)await act({type:'profile',name:v.name,avatar:+v.avatar,origin:v.origin?+v.origin:null,picture:portraitDraft},'Personnage enregistré')
   if(f.id==='join')await act({type:'join',code:v.code.trim().toUpperCase()})
 })
 dlg.addEventListener('click',e=>{if(e.target===dlg&&e.offsetX<0)hide()})
@@ -470,7 +468,7 @@ document.addEventListener('click',async e=>{
     case 'choose':return newQuest(catalog[id])
     case 'custom':return newQuest()
     case 'backJournal':return closeEditor()
-    case 'rewardInfo':return modal('Gain estimé','<p>Cette estimation suppose un objectif atteint et une difficulté normale. Elle tient compte des activités du même domaine et de ta régularité.</p><p>Ouvre une quête pour ajuster ta progression, la difficulté et le résultat.</p>')
+    case 'rewardInfo':return modal('Gain estimé','<p>Le coefficient dépend du domaine et de tes 28 derniers jours de pratique. Il baisse progressivement de 18 % au maximum. Le bonus de régularité des 14 derniers jours s’ajoute à part.</p><p>Le calcul suppose un objectif atteint et une difficulté normale.</p><p>Ouvre une quête pour ajuster ta progression, la difficulté et le résultat.</p>')
     case 'entry':return record(q)
     case 'timer':
       if(timer&&timer.id===id&&timer.date===selected){
@@ -497,7 +495,7 @@ document.addEventListener('click',async e=>{
     case 'motion':pref.noMotion=!pref.noMotion;save('prefs',pref);render();return settings()
     case 'skip':return render()
     case 'export':return download()
-    case 'help':return modal('Guide de jeu','<p>Depuis l’accueil, utilise « Créer mon activité » pour ta propre quête ou « Catalogue » pour choisir un modèle.</p><p>Coche une quête pour la valider ou touche son nom pour saisir une progression partielle et ajuster la difficulté. Le calendrier permet de corriger les sept derniers jours.</p><p>Chaque tâche entraîne ton personnage. Au niveau 2, choisis une classe. Dans le monde, surveille l’intention du monstre et combine Brise-garde et Estoc pour des critiques.</p><p>Les victoires ouvrent les rencontres suivantes. Le feu de camp restaure tes PV et ton endurance. Les gains généraux des combats sont limités à 40 XP par jour.</p>')
+    case 'help':return modal('Guide de jeu','<p>Depuis l’accueil, utilise « Créer mon activité » pour ta propre quête ou « Catalogue » pour choisir un modèle.</p><p>Coche une quête pour la valider ou touche son nom pour saisir une progression partielle et ajuster la difficulté. Le calendrier permet de corriger les sept derniers jours.</p><p>Chaque tâche entraîne ton personnage. Au niveau 2, choisis une classe. Dans le monde, surveille l’intention du monstre et combine Brise-garde et Estoc pour des critiques.</p><p>Les victoires ouvrent les rencontres suivantes. Le feu de camp restaure tes PV et ton endurance et impose 10 min de repos avant de repartir. Les gains généraux des combats sont limités à 40 XP par jour.</p>')
     case 'kana':return kana()
     case 'katakana':return kana(true)
     case 'syllable':return answerKana(id)
@@ -513,15 +511,22 @@ document.addEventListener('click',async e=>{
     case 'saveSlots':return act({type:'slots',slots:selectedSlots},'Techniques enregistrées')
     case 'shop': case 'gear':tab=key;return render()
     case 'zone':zone=id;return render()
-    case 'camp':return act({type:'camp'},'Repos terminé · PV et endurance restaurés')
-    case 'bossInfo':return modal('Les paliers','<p>Vaincs les trois adversaires de chaque région dans l’ordre. Le boss ouvre le palier suivant à tout le groupe. Son objet revient au dernier coup, avec un exemplaire maximum par personnage.</p><p>Un échec te coûte jusqu’à 4 pièces. Après le combat, repose-toi au camp.</p>')
+    case 'camp':
+      if(confirm('Récupérer tes PV et ton endurance ? La chasse sera suspendue pendant 10 minutes.'))return act({type:'camp'},'Repos commencé · 10 minutes')
+      return
+    case 'fight':case 'boss':return act({type:'fight',zone:id,boss:key==='boss'})
+    case 'continue':case 'ready':return act({type:key})
+    case 'bossInfo':return adventureHelp()
     case 'retreat':
       if(!confirm('Abandonner la rencontre ?'))return
       if(hot){hot=null;curtain=false;return render()}
       return act({type:room?'exit':'leave'})
     case 'close':
       if(hot){hot=null;return render()}
-      if(room)return act({type:'exit'})
+      if(room){
+        if(room.id!==-1){view='world';zone=Math.floor(room.id/3)}
+        return act({type:'exit'})
+      }
       zone=player.stage;view='world';return act({type:'close'})
     case 'localduel':{
       const guest=G.create('Invité');guest.avatar=(player.avatar+1)%4
@@ -547,7 +552,19 @@ document.addEventListener('click',async e=>{
       if(accept&&!confirm('En cas de défaite, tu perdras un objet de la liste affichée. Accepter ?'))return
       return act({type:'consent',accept,names:room.names,pool:room.pool})
     }
-    case 'cooperate':case 'duel':return act({type:'host',id:key==='duel'?-1:id})
+    case 'cooperate':case 'bossGroup':return act({type:'host',zone:id,boss:key==='bossGroup'})
+    case 'duel':return act({type:'host',id:-1})
+    case 'friendCard':return friendCard(id)
+    case 'friendHunt':return friendHunt(id)
+    case 'chooseInvite':return chooseInvite()
+    case 'inviteFriend':return act({type:key,uid:id},'Invitation envoyée')
+    case 'friendDuel':return act({type:'host',id:-1,uid:id},'Duel proposé')
+    case 'sendHunt':return act({type:'host',zone:id,uid:+btn.dataset.uid},'Invitation envoyée')
+    case 'acceptFriend':case 'removeFriend':return act({type:key,uid:id})
+    case 'unfriend':
+      if(confirm('Retirer ce joueur de ta liste d’amis ?'))return act({type:'removeFriend',uid:id})
+      return
+    case 'acceptInvite':case 'declineInvite':return act({type:key,code:btn.dataset.id})
     case 'respec':if(!confirm('Dépenser 20 pièces pour récupérer les points investis ?'))return;break
   }
   await act({type:key,id})
@@ -555,6 +572,7 @@ document.addEventListener('click',async e=>{
 setInterval(()=>{
   if(!player)return
   refreshTime()
+  refreshCamp()
   if(G.day()!==today&&!dlg.open){today=G.day();if(!draft)selected=today;render()}
 },1000)
 let polling=false
@@ -568,6 +586,9 @@ async function poll(){
     if(!data.player)return login('Session expirée. Reconnecte-toi.')
     if(!hot&&!dlg.open&&(data.player.revision!==before.revision||JSON.stringify(room)!==JSON.stringify(data.room))){
       sync(data);render()
+    }else if(!dlg.open&&!hot){
+      if(data.serverTime)serverOffset=data.serverTime-Date.now()
+      syncCommunity(data.social||null)
     }
   }catch{if(player===before)toast('Connexion au serveur interrompue')}
   finally{polling=false}

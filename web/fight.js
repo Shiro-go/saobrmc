@@ -14,16 +14,41 @@ const Fight = ((A,G)=>{
   ]
   function monster(id,size=1){
     const floor=Math.floor(id/3), rank=id%3
-    const max=Math.round([390,560,790,680,850,1020,980,1100,1390][id]*(1+(size-1)*.84))
+    const max=Math.round([460,650,840,800,990,1110,1130,1290,1490][id]*(1+(size-1)*.84))
     return {name:A.areas[floor][rank+2],sprite:[4,5,6,7,8,9,8,10,11][id],
       max,hp:max,sp:100,energy:100,lv:1+id*2,agi:34+rank*5+floor*3,slots:[0,1,2,3,4,5],
-      attack:77+id*10+rank*6,def:90+id*15,technique:1,precision:1.2,skills:Array(9).fill(0),pots:0}
+      attack:Math.round((77+id*10+rank*6)*(rank===2?1.03:1.12)),def:90+id*15,technique:1,precision:1.2,skills:Array(9).fill(0),pots:0}
   }
-  function canEnter(p,id){
-    return Number.isInteger(id)&&id>=0&&id<9&&Math.floor(id/3)<=p.stage&&(id%3===0||p.wins[id-1]>0)
+  const restMs=10*60*1000
+  const resting=(p,now=Date.now())=>Math.max(0,(p.restUntil||0)-now)
+  function rest(p,now){
+    G.requireThat(!resting(p,now),'Repos déjà en cours.')
+    p.restUntil=now+restMs
+    p.injury=0;p.fatigue=0
   }
-  function encounter(players,id){
-    G.requireThat(id===-1?players.length===2:players.every(p=>canEnter(p,id)),'Zone verrouillée')
+  function unlocked(p,id){
+    return Number.isInteger(id)&&id>=0&&id<9&&Math.floor(id/3)<=p.stage&&
+      (id%3!==2||p.wins[id]>0||(p.wins[id-1]>0&&p.wins[id-2]>0))
+  }
+  const canEnter=(p,id,now=Date.now())=>!resting(p,now)&&unlocked(p,id)
+  function destination(p,a,now=Date.now()){
+    const zone=G.integer(a.zone,0,2)
+    const id=zone*3+(a.boss===true?2:0)
+    G.requireThat(!resting(p,now),'Repos en cours. Tu peux toujours faire tes activités ou un duel.')
+    G.requireThat(unlocked(p,id),'Ce palier ou ce boss est verrouillé.')
+    return id
+  }
+  // Le serveur ne tire la rencontre qu'au départ du groupe, jamais à la création du salon.
+  function hunt(players,id,now=Date.now(),roll=()=>Math.floor(Math.random()*2)){
+    if(id!==-1&&id%3!==2){
+      const base=3*Math.floor(id/3)
+      const missing=[0,1].map(rank=>players.filter(p=>!p.wins[base+rank]).length)
+      id=base+(missing[0]===missing[1]?roll():Number(missing[1]>missing[0]))
+    }
+    return encounter(players,id,now)
+  }
+  function encounter(players,id,now=Date.now()){
+    G.requireThat(id===-1?players.length===2:players.every(p=>canEnter(p,id,now)),'Repos en cours ou zone verrouillée.')
     const units=players.map(p=>{
       const u=G.hero(p)
       if(id!==-1){u.hp=Math.max(1,u.max-p.injury);u.sp=Math.max(0,u.energy-p.fatigue)}
@@ -106,12 +131,13 @@ const Fight = ((A,G)=>{
     }else if(b.round>=50)b.end=true
     else b.round++
   }
-  function reward(p,b,i,date=G.day()){
+  function reward(p,b,i,date=G.day(),now=Date.now()){
     const win=b.victor==='team'||b.victor===i,duel=b.id===-1,unit=b.units[i]
     const r={win,xp:0,coins:0,item:null}
     if(!duel){
-      p.injury=Math.min(Math.round(unit.max*.45),Math.floor((unit.max-unit.hp)*.6))
-      p.fatigue=Math.floor((unit.energy-unit.sp)*.45)
+      p.injury=unit.max-unit.hp
+      p.fatigue=unit.energy-unit.sp
+      if(!unit.hp||(!win&&b.victor!==null))rest(p,now)
     }
     p.pots-=Math.min(2,p.pots)-unit.pots
     for(const m of unit.used||[])p.skills[m]++
@@ -142,22 +168,30 @@ const Fight = ((A,G)=>{
     p.history.unshift({...r,key:duel?'duel':b.id,d:date})
     return r
   }
-  function apply(p,a,today=G.day()){
+  function apply(p,a,today=G.day(),now=Date.now(),roll){
     if(a.type==='fight'){
-      G.requireThat(!p.fight&&canEnter(p,a.id))
-      p.fight=encounter([p],a.id)
+      G.requireThat(!p.fight)
+      p.fight=hunt([p],destination(p,a,now),now,roll)
+    }else if(a.type==='continue'){
+      const b=p.fight
+      G.requireThat(b?.end&&b.result?.win&&b.id>=0)
+      p.fight=hunt([p],3*Math.floor(b.id/3),now,roll)
+    }else if(a.type==='camp'){
+      G.requireThat(!p.fight||p.fight.end)
+      G.requireThat(p.injury||p.fatigue,'Tes réserves sont déjà pleines.')
+      rest(p,now);p.fight=null
     }else if(a.type==='move'||a.type==='leave'){
       const b=p.fight
       G.requireThat(b&&!b.end)
       if(a.type==='leave'){b.end=true;b.victor=1}
       else resolve(b,[a.id])
-      if(b.end)b.result=reward(p,b,0,today)
+      if(b.end)b.result=reward(p,b,0,today,now)
     }else if(a.type==='close'){
       G.requireThat(p.fight?.end);p.fight=null
     }else G.doAction(p,a,today)
     p.revision++
     return p
   }
-  return {moves,monster,canEnter,encounter,intent,available,resolve,reward,apply}
+  return {moves,monster,canEnter,unlocked,resting,restMs,destination,hunt,encounter,intent,available,resolve,reward,apply}
 })(...(typeof module!=='undefined'?[require('./catalog.js'),require('./core.js')]:[Atlas,Game]))
 if(typeof module!=='undefined')module.exports=Fight

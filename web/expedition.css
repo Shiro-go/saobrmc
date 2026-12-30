@@ -1,0 +1,112 @@
+/* Le palier détermine le décor et les deux espèces possibles. */
+.floorSelect .area{height:clamp(110px,10vw,138px);padding:16px 20px}
+.floorSelect .area b{line-height:1.15;text-shadow:0 2px 6px #15102e}
+.floorSelect .area:not(:disabled):hover{box-shadow:inset 0 0 0 2px #c6b0ff}
+.trail{margin:26px 0 18px;flex-wrap:wrap}
+.trail .expand{flex-basis:230px}
+.trail h2{margin-bottom:5px}
+.reserves,.recovery,.cleared{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+.reserves svg:first-child{color:#ff7491}
+.reserves svg+svg{color:#53c3aa;margin-left:10px}
+.recovery{background:var(--sub);padding:9px 13px;color:var(--accent);border:1px solid var(--border);border-radius:10px}
+.destination .recovery{grid-column:1/-1;justify-self:start;margin-bottom:6px;color:#ffe4ad;background:#110d28e6;border-color:#ffe4ad52}
+.expeditions{display:grid;grid-template-columns:1.12fr 1fr;gap:20px}
+.hunt{display:flex;flex-direction:column;background:linear-gradient(145deg,#9667fa09,transparent 55%),var(--surface)}
+.hunt p{font-size:14px;line-height:1.45}
+.prey{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;flex:1}
+.prey>div{display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:6px 6px 13px;border:1px solid var(--line);border-radius:14px;background:radial-gradient(ellipse at 50% 38%,#9f66ee26,transparent 65%),var(--shade)}
+.cleared{margin-top:4px;color:#66dec2;font-size:13px}
+.light .cleared{color:#11775c}
+.huntActions,.friendActions{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.huntActions{margin-top:18px}
+.hunt .huntActions button{flex:1;padding-inline:10px}
+.bossArt{display:grid;place-items:center;flex:1;min-height:155px;margin:17px 0 12px;border-radius:12px}
+.bossArt:after{background:radial-gradient(ellipse,#29235016 10%,#140d3f88),linear-gradient(0deg,#0b0a24a6,transparent 46%)}
+.bossArt .pixel{filter:drop-shadow(0 6px 5px #0e082aaf)}
+.boss p{margin-bottom:0}
+.afterBattle .huntActions{justify-content:center}
+.afterBattle .huntActions button{margin:0}
+#rateHint{font-size:13px;line-height:1.3;margin:0;color:var(--accent)}
+
+/* Profils et demandes d’amis */
+.customFace{display:inline-block;vertical-align:middle;border-radius:14px;object-fit:cover;flex:none}
+.portrait .customFace{width:100%;height:100%;border-radius:0}
+.pictureEdit{gap:16px}
+.pictureEdit .subtle{padding:7px 0 0;font-size:13px}
+.pictureEdit [hidden],#friendCount[hidden]{display:none}
+.upload{position:relative;cursor:pointer;display:flex;align-items:center;gap:7px;width:fit-content;overflow:hidden}
+.upload:focus-within{outline:2px solid var(--accent);outline-offset:3px}
+.upload input{cursor:pointer;position:absolute;inset:0;opacity:0;width:100%;height:100%}
+#pictureStatus{margin-top:-7px}
+#friendCount{position:absolute;top:calc(50% - 23px);right:1px;min-width:17px;line-height:17px;font-size:11px;padding:0 4px;background:#aa80ff;color:#160f25;border-radius:10px;text-align:center}
+.community{display:grid;gap:18px;max-width:910px;margin:auto}
+.community .heading{padding-bottom:14px}
+.community p{margin:0}
+#friendForm{margin-bottom:10px}
+#friendForm input{flex:1}
+.contact{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:16px 0}
+.contact+.contact{border-top:1px solid var(--line)}
+.contact:last-child{padding-bottom:0}
+.friendName{gap:14px;text-align:left;overflow-wrap:anywhere}
+.friendName b{font-size:17px}
+.friendName small{margin-top:2px}
+.friendStats{display:grid;grid-template-columns:1fr 1fr;gap:7px 15px}
+.friendStats .row{padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
+.friendActions+.subtle{margin-top:12px;padding-inline:0}
+
+.portraitSprite{max-width:100%;height:auto;filter:drop-shadow(0 5px 5px #0e082a50)}
+.avatars{grid-template-columns:repeat(4,minmax(0,1fr))}
+.avatars label{position:relative;display:flex;align-items:center;justify-content:center;min-width:0}
+.avatars input[type=radio]{inset:0;width:100%;height:100%;margin:0}
+.versus .portraitSprite{max-width:49%}
+.floorSelect .area:disabled{opacity:.68}
+.floorSelect .area:disabled:after{background:linear-gradient(0deg,#0d0a22ec,#100c2577)}
+.trail+.notice{margin-bottom:16px;border-radius:12px}
+.avatars label:focus-within{outline:2px solid var(--accent)}
+@media(min-width:941px){
+  nav button[data-act="friends"]{padding-right:13px}
+}
+@media(min-width:941px) and (max-width:1210px){
+  nav{gap:1.45vw}
+  nav button,.atHome nav button{gap:4px;font-size:13px}
+  .balance{padding-right:10px;margin-right:2px}
+}
+@media(max-width:940px){
+  #friendCount{top:0}
+  .destination .recovery{position:absolute;right:4%;top:12px;font-size:12px;padding:7px}
+  .portrait.personal{display:block;width:40px}
+  .heroCard:has(.personal){gap:8px;width:clamp(200px,51vw,264px)}
+  .hunt{padding:16px}
+  .expeditions{gap:14px}
+  .huntActions button{font-size:13px}
+  .floorSelect .area{padding:13px}
+}
+@media(max-width:775px){
+  .expeditions{grid-template-columns:1fr}
+  .floorSelect{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  .floorSelect .area{height:100px;padding:11px}
+  .floorSelect .area b{font-size:16px}
+  .floorSelect .kicker{letter-spacing:.5px;font-size:10px;gap:3px}
+  .trail{margin:20px 0 14px}
+  .trail .expand{flex-basis:220px}
+  .contact{gap:10px}
+  .contact .friendActions{width:100%}
+  .community .pad{padding:16px}
+  .friendActions button{flex:1;padding-inline:10px}
+}
+@media(max-width:530px){
+  nav button,.atHome nav button{font-size:clamp(9px,2.55vw,11px);flex:auto}
+  .floorSelect .area{padding:8px;height:93px}
+  .floorSelect .area b{font-size:14px;overflow-wrap:anywhere}
+  .hunt h2,.community h2{font-size:18px}
+  .prey{font-size:14px;gap:8px}
+  .friendActions,.huntActions{gap:6px}
+  .friendActions button,.worldActions button,#friendForm button{padding:10px 8px;font-size:13px;gap:5px}
+  #friendForm input{padding:10px;font-size:14px}
+  .friendStats{grid-template-columns:1fr}
+}
+@media(max-width:390px){
+  .floorSelect .kicker svg,.friendActions svg,.huntActions button svg{display:none}
+  .destination .recovery{gap:4px;font-size:11px}
+  .heroCard:has(.personal){width:55%}
+}
