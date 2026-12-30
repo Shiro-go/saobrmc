@@ -53,7 +53,8 @@ const Fight = ((A,G)=>{
       u.guard=0
     }
     queue.sort((a,c)=>c.priority-a.priority||c.u.agi-a.u.agi||((a.i+b.round)%us.length)-((c.i+b.round)%us.length))
-    const events=[]
+    // Seules les actions réellement résolues sont publiées, dans l'ordre d'initiative.
+    const events=[],playback={round:b.round,start:us.map(({hp,sp,open})=>({hp,sp,open})),actions:[]}
     const hit=(src,dest,value)=>{
       const v=us[dest]
       v.hp=Math.max(0,v.hp-value)
@@ -71,24 +72,34 @@ const Fight = ((A,G)=>{
       if(m===9){u.pots--;u.hp=Math.min(u.max,u.hp+Math.round(.3*u.max))}
       if(m===3||m===6)u.guard=m
       if(m===5)u.sp=Math.min(u.energy,u.sp+36)
+      const action={actor:i,move:m,hp:u.hp,sp:u.sp,hits:[]}
+      playback.actions.push(action)
       if(power){
         for(const j of targets){
           const v=us[j]
-          if(v.guard===6){msg+=' · esquivé';continue}
+          if(v.guard===6){action.hits.push({target:j,dodge:true});msg+=' · esquivé';continue}
           const crit=m===2&&v.open>=b.round, parry=v.guard===3&&m!==7
           const factor=(crit?1.5*u.precision:1)*(parry?.2:1)*(1+Math.min(.18,Math.sqrt(u.skills[m]||0)/50))
           const dmg=Math.round(u.attack*power*u.technique*300/(300+v.def*(m===8?.5:1))*factor)
           hit(i,j,dmg)
+          const impact={target:j,damage:dmg,hp:v.hp,crit,parry}
+          action.hits.push(impact)
           msg+=' · '+(crit?'critique ':'')+'−'+dmg+' PV'+(targets.length>1?' ('+v.name+')':'')
           if(m===1&&!parry)v.open=b.round+2
           if(crit)v.open=0
-          if(parry&&v.hp){const ret=Math.round(v.attack*.47);hit(j,i,ret);msg+=' · riposte −'+ret}
+          if(parry&&v.hp){
+            const ret=Math.round(v.attack*.47)
+            hit(j,i,ret)
+            impact.counter={damage:ret,hp:u.hp}
+            msg+=' · riposte −'+ret
+          }
           if(!u.hp)break
         }
       }
       events.push(msg)
     }
     for(const u of us)u.sp=Math.min(u.energy,u.sp+7)
+    b.playback=playback
     b.log=[...events,...b.log].slice(0,8)
     if(!us[last].hp||us.slice(0,-1).every(u=>!u.hp)){
       b.end=true;b.victor=us[last].hp?last:ai?'team':0

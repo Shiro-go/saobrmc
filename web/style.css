@@ -113,11 +113,7 @@ aside{display:grid;gap:20px;min-width:0}
 .versus:after,.duelScene:after{background:linear-gradient(#121127aa,transparent 62%)}
 .duels{grid-template-columns:1fr 1fr}
 .duelScene{padding:20px 4.5% 13px}
-.fighter,.fighters{justify-content:space-between}
-.fighters{padding:10px 7% 0}
-.fighters i{max-width:42%;animation:bob 3s ease-in-out infinite}
-.fighters i:last-child{animation-delay:-1s}
-@keyframes bob{50%{translate:0 -4px}}
+.fighter{justify-content:space-between}
 .hud{background:#11132ae3;backdrop-filter:blur(10px);width:min(360px,48%);padding:14px 16px;border-radius:12px;border:1px solid #fff3}
 .hud small{color:#c3b9dd;margin:2px 0 5px}
 .hud .bar{margin-top:5px}
@@ -211,7 +207,6 @@ input:not([type=file]),select,.search{background:var(--shade);padding:12px;borde
   .hud .bar{gap:4px}.hud .bar b{display:none}
   .hud .bar strong{min-width:32px}
   .hud .bar strong span{display:none}
-  .fighters{padding:10px 2% 2px}
   .versus>div{height:185px}
   .versus i{max-width:47%}
   .move{position:relative;display:block;padding:11px;line-height:1.3}
@@ -236,7 +231,6 @@ input:not([type=file]),select,.search{background:var(--shade);padding:12px;borde
   .move svg{display:none}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-.duel .heroes:last-child{transform:scaleX(-1)}
 .stake{padding:18px;border:1px solid var(--line);border-radius:14px;background:var(--shade);margin:18px 0}
 .stake p{font-size:14px}
 .auth{background:radial-gradient(ellipse at 50% 28%,#2d224c 0%,#131224 52%,var(--bg) 84%)}

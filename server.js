@@ -8,17 +8,19 @@ const {randomBytes,randomInt,scrypt,timingSafeEqual,createHash}=require('node:cr
 const derive=require('node:util').promisify(scrypt)
 const Game=require('./web/core')
 const Fight=require('./web/fight')
+const Motion=require('./web/motion')
 const assert=Game.requireThat
 const secret=bytes=>randomBytes(bytes).toString('hex')
 const digest=s=>createHash('sha256').update(s).digest('hex')
 const lifetime=86400000*14
 const publicFiles=new Map(['index.html','web/style.css','web/home.css','web/app.js','web/home.js','web/catalog.js','web/core.js',
-  'web/icons.js','web/fight.js','web/lucide-LICENSE.txt',...['sky','camp','activities','travelers','slime','valley','items','heroes'].map(s=>'web/art/'+s+'.webp')]
+  'web/icons.js','web/fight.js','web/motion.js','web/motion.css',...Motion.files,
+  'web/lucide-LICENSE.txt',...['sky','camp','activities','travelers','slime','valley','items','heroes'].map(s=>'web/art/'+s+'.webp')]
   .map(path=>['/'+path,readFileSync(join(__dirname,path))]))
 // Seule la page servie par Node requiert un compte, même si l’API tarde à répondre.
 const index=publicFiles.get('/index.html').toString()
 publicFiles.set('/index.html',index.replace('<body>','<body data-online>'))
-const types={html:'text/html; charset=utf-8',webp:'image/webp',css:'text/css',js:'application/javascript',txt:'text/plain'}
+const types={html:'text/html; charset=utf-8',webp:'image/webp',png:'image/png',css:'text/css',js:'application/javascript',txt:'text/plain'}
 
 function startServer({file,invite,secure=false,turnTime=45000}){
   assert(invite&&invite.length>=12,'Invitation trop courte')
@@ -205,7 +207,8 @@ function startServer({file,invite,secure=false,turnTime=45000}){
     res.setHeader('Referrer-Policy','no-referrer')
     res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
     if(req.method==='GET'&&publicFiles.has(path)){
-      if(!path.endsWith('.webp'))res.setHeader('Cache-Control','no-cache')
+      if(path.endsWith('.png'))res.setHeader('Cache-Control','public, max-age=3600')
+      else if(!path.endsWith('.webp'))res.setHeader('Cache-Control','no-cache')
       res.writeHead(200,{'Content-Type':types[path.split('.').at(-1)]})
       res.end(publicFiles.get(path));return
     }

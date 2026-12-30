@@ -133,40 +133,61 @@ function arena(){
       `<p>Le mode en ligne nécessite le serveur inclus dans les sources. Ouvre l’adresse de ton hôte pour rejoindre une partie. Ta sauvegarde solo reste ici.</p>${button('onlineHelp','Comment jouer en ligne ?','secondary')}`}
       </section></div>`
 }
-function combat(b){
+function combat(b,playing){
   const me=hot?seat:(room?.me??0),foe=b.id===-1?1-me:b.units.length-1
   const u=b.units[me],enemy=b.units[foe], r=room?room.result:b.result
   const name=v=>esc(v.name)
-  const hud=v=>`<div class="hud"><b>${name(v)}</b><small>Niv. ${v.lv}${v.open>=b.round?' · Garde brisée':''}</small>
+  const turn=playing?b.playback.round:b.round
+  const hud=(v,i)=>`<div class="hud" data-hud="${i}"><b>${name(v)}</b><small>Niv. ${v.lv}${v.open>=turn?' · Garde brisée':''}</small>
     ${bar(art(14,17),'PV',v.hp,v.max,'#ff577d')}${bar(ico('Zap',16),'END',v.sp,v.energy,'#45dfbc')}</div>`
-  if(curtain)return `<section class="panel center lobby">${sprite(u.sprite)}<h2>À toi, ${name(u)}</h2><p>Passez l’appareil au prochain joueur.</p>${button('reveal','Choisir mon action','primary')}</section>`
-  const waiting=room?.picked||u.hp===0
+  if(curtain&&!playing)return `<section class="panel center lobby">${sprite(u.sprite)}<h2>À toi, ${name(u)}</h2><p>Passez l’appareil au prochain joueur.</p>${button('reveal','Choisir mon action','primary')}</section>`
+  const waiting=playing||room?.picked||u.hp===0
   const result=b.victor===null?'Égalité':hot?name(b.units[b.victor])+' gagne !':r?.win?'Victoire !':'Défaite'
-  const ally=b.units.slice(0,-1).filter((_,j)=>j!==me)
+  const shown=playing?b.units.map((v,i)=>({...v,...b.playback.start[i]})):b.units
+  const ally=shown.slice(0,-1).filter((_,j)=>j!==me)
   return `<section class="battle">
-    <div class="row pageTitle"><h2>Tour ${b.round} <span class="hint">· ${b.id===-1?room?.agree.every(Boolean)?'Duel avec enjeu':'Duel amical':areas[Math.floor(b.id/3)][1]}</span></h2>
-    ${room&&!b.end?'<b id="deadline"></b>':''}${b.end?'':button('retreat','Abandonner','secondary')}</div>
+    <div class="row pageTitle"><h2>Tour ${turn} <span class="hint">· ${b.id===-1?room?.agree.every(Boolean)?'Duel avec enjeu':'Duel amical':areas[Math.floor(b.id/3)][1]}</span></h2>
+    ${room&&!b.end?'<b id="deadline"></b>':''}${playing?button('skip','Passer','secondary'):b.end?'':button('retreat','Abandonner','secondary')}</div>
     <div class="duelScene landscape land${b.id===-1?1:Math.floor(b.id/3)}">
-      <div class="row fighter">${hud(u)}${hud(enemy)}</div>
-      <div class="fighters row ${b.id===-1?'duel':''}">${sprite(u.sprite,160)}${sprite(enemy.sprite,160)}</div>
+      <div class="row fighter">${hud(shown[me],me)}${hud(shown[foe],foe)}</div>
+      ${playing?'<div class="moveCaption" role="status"></div>':''}
+      ${Motion.stage(b,me,foe,playing)}
     </div>
     ${ally.length&&b.id!==-1?'<p>Alliés · '+ally.map(a=>name(a)+' '+a.hp+' PV').join(' · ')+'</p>':''}
-    ${b.end?`<section class="panel end center"><h1>${result}</h1>${r?`<p>+${r.xp} XP · ${r.coins} pièces ${r.item!=null?' · Objet obtenu : '+gear[r.item][0]:r.lost!=null?' · Objet perdu : '+gear[r.lost][0]:''}</p>`:''}
+    ${b.end&&!playing?`<section class="panel end center"><h1>${result}</h1>${r?`<p>+${r.xp} XP · ${r.coins} pièces ${r.item!=null?' · Objet obtenu : '+gear[r.item][0]:r.lost!=null?' · Objet perdu : '+gear[r.lost][0]:''}</p>`:''}
       ${button('close',b.id===-1?'Retour à l’arène':'Retour au monde','primary')}</section>`:
-      `<div class="row sectionTitle"><h2>${waiting?'En attente…':'Ton action'}</h2>
-      ${b.id>=0?'<span class="pill">Intention · '+F.moves[F.intent(b)][0]+'</span>':''}</div>
+      `<div class="row sectionTitle"><h2>${playing?'Tour en cours…':waiting?'En attente…':'Ton action'}</h2>
+      ${b.id>=0&&!playing?'<span class="pill">Intention · '+F.moves[F.intent(b)][0]+'</span>':''}</div>
       <div class="moves">${[...new Set([...u.slots,5,9])].map(id=>{
         const [title,cost,,,desc,icon]=F.moves[id]
         return button('move',ico(icon,22)+`<span><b>${title}</b><small>${desc}</small></span><strong class="push">${id===9?'×'+u.pots:cost+' END'}</strong>`,
           'move',id,waiting||!F.available(u,id)?'disabled':'')
       }).join('')}</div>`}
-    <div class="history">${b.log.map(s=>'<div>'+esc(s)+'</div>').join('')}</div>
+    <div class="history">${b.log.slice(playing?b.playback.actions.length:0).map(s=>'<div>'+esc(s)+'</div>').join('')}</div>
   </section>`
+}
+function playTurn(b){
+  const caption=step=>{
+    $('.moveCaption').textContent=b.units[step.actor].name+' · '+(step.counter?'Riposte':F.moves[step.move][0])
+  }
+  const update=(i,state)=>{
+    const hud=$('[data-hud="'+i+'"]')
+    if(!hud)return
+    const u=b.units[i]
+    hud.querySelectorAll('.bar').forEach((el,j)=>{
+      const current=j?state.sp:state.hp,max=j?u.energy:u.max
+      el.querySelector('.track i').style.width=current*100/max+'%'
+      el.querySelector('strong').firstChild.textContent=compact(current)+' '
+    })
+  }
+  Motion.play(b,caption,update,render)
 }
 function render(){
   if(!player)return
   document.body.classList.toggle('light',!!pref.light)
   const fight=hot||room?.fight||player.fight
+  const playing=Motion.prepare(fight,hot?'local':room?.code||'solo')&&!pref.noMotion
+  document.body.classList.toggle('noMotion',!!pref.noMotion)
   const atHome=view==='home'&&!fight&&!room
   document.body.classList.toggle('atHome',atHome)
   if(!atHome)draft=null
@@ -178,7 +199,9 @@ function render(){
     ${iconButton('sound',pref.sound?'Volume2':'VolumeX',pref.sound?'Couper le son':'Activer le son')}${iconButton('settings','Settings','Paramètres')}</div>
     </div>`
   main.innerHTML=(!saving?'<div class="notice">Stockage indisponible. Exporte ta sauvegarde avant de quitter.</div>':'')+
-    (fight?combat(fight):room?arena():({home,profile,bag:inventory,world,arena})[view]())
+    (fight?combat(fight,playing):room?arena():({home,profile,bag:inventory,world,arena})[view]())
+  if(playing)playTurn(fight)
+  else if(!pref.noMotion)Motion.idle()
   if(atHome&&draft)bindQuestForm()
   refreshTime()
 }
@@ -231,6 +254,7 @@ function techniques(){
 function settings(){
   modal('Paramètres',`<div class="settings">
     ${button('theme',ico(pref.light?'Moon':'Sun')+(pref.light?'Thème sombre':'Thème clair'),'item')}
+    ${button('motion',ico('Sparkles')+(pref.noMotion?'Activer les animations':'Désactiver les animations'),'item')}
     ${button('edit',ico('UserRoundPen')+'Personnaliser mon personnage','item')}
     ${button('export',ico('Download')+'Exporter ma sauvegarde','item')}
     ${!online?'<label class="item">'+ico('Upload')+'Importer une sauvegarde locale<input type="file" id="import" accept=".json" hidden></label>':''}
@@ -368,6 +392,7 @@ async function act(a,msg){
   finally{busy=false}
 }
 function login(message='',signup=false){
+  Motion.prepare(null)
   hide()
   draft=null;document.body.classList.toggle('atHome',false)
   player=room=hot=pr=unit=timer=series=hiddenMove=null
@@ -469,6 +494,8 @@ document.addEventListener('click',async e=>{
     case 'rest':return act({type:'rest',date:selected})
     case 'settings':return settings()
     case 'theme':pref.light=!pref.light;save('prefs',pref);render();return settings()
+    case 'motion':pref.noMotion=!pref.noMotion;save('prefs',pref);render();return settings()
+    case 'skip':return render()
     case 'export':return download()
     case 'help':return modal('Guide de jeu','<p>Depuis l’accueil, utilise « Créer mon activité » pour ta propre quête ou « Catalogue » pour choisir un modèle.</p><p>Coche une quête pour la valider ou touche son nom pour saisir une progression partielle et ajuster la difficulté. Le calendrier permet de corriger les sept derniers jours.</p><p>Chaque tâche entraîne ton personnage. Au niveau 2, choisis une classe. Dans le monde, surveille l’intention du monstre et combine Brise-garde et Estoc pour des critiques.</p><p>Les victoires ouvrent les rencontres suivantes. Le feu de camp restaure tes PV et ton endurance. Les gains généraux des combats sont limités à 40 XP par jour.</p>')
     case 'kana':return kana()

@@ -194,6 +194,26 @@ test('Accueil et monde · le même code permet de rejoindre un groupe',async()=>
     await click('dismiss')
   }
 })
+test('Animation du tour · pas de relecture après actualisation ou reconnexion',async()=>{
+  const {run,click}=boot()
+  await click('world')
+  await click('fight',0)
+  run('globalThis.requestAnimationFrame=()=>1;F.resolve(player.fight,[3])')
+  eq.equal(run("Motion.prepare(player.fight,'solo')"),true)
+  eq.equal(run("Motion.prepare(player.fight,'solo')"),false)
+  run('Motion.prepare(null)')
+  eq.equal(run("Motion.prepare(player.fight,'solo')"),false)
+  run('window.matchMedia=()=>({matches:true});F.resolve(player.fight,[4])')
+  eq.equal(run("Motion.prepare(player.fight,'solo')"),false)
+})
+test('Les réglages des animations sont conservés dans le navigateur',async()=>{
+  const storage=new Map()
+  const {click,dialog}=boot(storage)
+  await click('settings')
+  await click('motion')
+  eq.match(dialog.innerHTML,/Activer les animations/)
+  eq.equal(boot(storage).run('pref.noMotion'),true)
+})
 test('Écrans, validation, persistance, combat, inventaire et duel local', async()=>{
   const storage=new Map()
   const {main,dialog,click,run}=boot(storage)

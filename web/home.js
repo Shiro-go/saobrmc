@@ -25,7 +25,7 @@ function home(){
   return `<div class="camp">
     <section class="vista" aria-label="Campement">
       <div class="scenery" aria-hidden="true">
-        <div class="wanderer look${player.avatar}"></div><div class="pet"></div>
+        ${Motion.traveler(player.avatar)}<div class="pet"></div>
         <div class="embers"></div><div class="lantern"></div>
       </div>
       <button class="heroCard row" data-act="profile" aria-label="Fiche de ${esc(player.name)} · Niveau ${pr.lv}">

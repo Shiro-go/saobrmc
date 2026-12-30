@@ -38,6 +38,7 @@ test('Serveur privé, session, persistance, concurrence et filtrage des fichiers
   eq.equal((await fetch(root+'/data/game.db')).status,404)
   eq.equal((await fetch(root+'/server.js')).status,404)
   for(const [path,type] of [['home.css','text/css'],['home.js','application/javascript'],
+    ['motion.css','text/css'],['motion.js','application/javascript'],['art/frames/aube_block.png','image/png'],
     ...['camp','travelers','slime','activities'].map(name=>['art/'+name+'.webp','image/webp'])]){
     const res=await fetch(root+'/web/'+path)
     eq.equal(res.status,200)
@@ -83,8 +84,11 @@ test('Duel synchronisé, techniques cachées et récompense unique',async t=>{
   await a.action({type:'move',id:0})
   await a.action({type:'move',id:1},400)
   eq.equal((await b.get()).room.picks,undefined)
+  eq.equal(b.room.fight.playback,undefined)
   await b.action({type:'move',id:1});await a.get()
   eq.equal(a.room.fight.round,2)
+  eq.deepEqual(a.room.fight.playback,b.room.fight.playback)
+  eq.deepEqual(a.room.fight.playback.actions.map(s=>s.move),[0,1])
   await b.action({type:'exit'});await a.get()
   eq.equal(a.player.duels,1)
   eq.ok(a.room.result.win)
