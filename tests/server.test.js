@@ -1,6 +1,7 @@
 const test=require('node:test')
 const eq=require('node:assert/strict')
 const {startServer}=require('../server')
+const G=require('../web/core')
 const {randomUUID}=require('node:crypto')
 const {once}=require('node:events')
 const invite=randomUUID(),password=randomUUID()
@@ -36,6 +37,13 @@ test('Serveur privé, session, persistance, concurrence et filtrage des fichiers
   }
   eq.equal((await fetch(root+'/data/game.db')).status,404)
   eq.equal((await fetch(root+'/server.js')).status,404)
+  for(const [path,type] of [['home.css','text/css'],['home.js','application/javascript'],
+    ...['camp','travelers','slime','activities'].map(name=>['art/'+name+'.webp','image/webp'])]){
+    const res=await fetch(root+'/web/'+path)
+    eq.equal(res.status,200)
+    eq.equal(res.headers.get('content-type'),type)
+    eq.ok((await res.arrayBuffer()).byteLength)
+  }
   eq.equal((await fetch(root+'/api/state').then(v=>v.json())).player,null)
   const me=await client('Joueur')
   await me.action({type:'record',id:1,amount:30})
@@ -47,6 +55,25 @@ test('Serveur privé, session, persistance, concurrence et filtrage des fichiers
   await me.request('login',{password,name:'Joueur'})
   eq.equal(me.player.gold,100)
   eq.equal(Object.keys(me.player.log).length,1)
+})
+test('Création et validation immédiate · aucune quête partielle ni double attribution',async t=>{
+  const {client}=await setup(t),me=await client('Mina')
+  const {next,revision}=me.player,date=G.day()
+  const q={type:'create',name:'Dessiner',target:20,unit:'min',group:6,icon:7,stat:1,repeat:'daily',date,complete:true}
+  await me.action({...q,date:G.offset(date,1)},400)
+  await me.get()
+  eq.equal(me.player.next,next)
+  eq.equal(me.player.revision,revision)
+  eq.deepEqual(me.player.log,{})
+  const expected=structuredClone(me.player)
+  G.doAction(expected,{...q,complete:false},date)
+  G.doAction(expected,{type:'record',id:next,amount:q.target,date},date)
+  await me.action(q)
+  await me.action({...q,revision},400)
+  await me.get()
+  eq.deepEqual(me.player.quests,expected.quests)
+  eq.deepEqual(me.player.log,expected.log)
+  eq.equal(G.progress(me.player,date).realXP,G.progress(expected,date).realXP)
 })
 test('Duel synchronisé, techniques cachées et récompense unique',async t=>{
   const {client}=await setup(t),a=await client('Alpha'),b=await client('Bravo')

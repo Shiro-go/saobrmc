@@ -7,8 +7,12 @@ const fs=require('node:fs')
 function boot(storage=new Map(),fetch){
   const handlers={}
   const elements={}
-  const el=id=>elements[id]??={innerHTML:'',value:'',classList:{add(){},remove(){}},
+  const el=id=>elements[id]??={innerHTML:'',value:'',classList:{add(){},remove(){},toggle(){}},
     addEventListener(){},showModal(){this.open=true},close(){this.open=false}}
+  const editor=el('#new')
+  editor.querySelector=el
+  editor.querySelectorAll=()=>[]
+  editor.elements={name:{setCustomValidity(){}},target:{validity:{valid:true}},unit:{},stat:{},group:{},other:el('other')}
   const env=vm.createContext({
     document:{querySelector:id=>['#clock','#deadline'].includes(id)?null:el(id),
       body:{hasAttribute:k=>k==='data-online'&&!!fetch,classList:{toggle(){}}},addEventListener:(k,fn)=>handlers[k]=fn},
@@ -22,7 +26,13 @@ function boot(storage=new Map(),fetch){
   for(const [,file] of fs.readFileSync('index.html','utf8').matchAll(/<script src="([^"]+)"/g))run(fs.readFileSync(file,'utf8'))
   const click=(act,id=0)=>handlers.click({target:{closest:()=>({dataset:{act,id:String(id)}})}})
   const submit=fields=>handlers.submit({preventDefault(){},target:{id:'login',fields,querySelector:el}})
-  return {run,click,submit,main:el('#main'),dialog:el('#modal'),top:el('#top'),error:el('#authError')}
+  const change=(name,value)=>{
+    const target=editor.elements[name]
+    target.name=name;target.value=value
+    editor.oninput({target})
+  }
+  const saveQuest=complete=>handlers.submit({preventDefault(){},target:{id:'new',fields:{}},submitter:{value:complete?'complete':''}})
+  return {run,click,submit,change,saveQuest,main:el('#main'),dialog:el('#modal'),top:el('#top'),error:el('#authError')}
 }
 const settled=()=>new Promise(resolve=>setImmediate(resolve))
 test('Site hébergé · aucun profil local avant connexion, même si le serveur tarde ou échoue',async()=>{
@@ -100,17 +110,89 @@ test('Formulaire et serveur · inscription, connexion et changement de compte su
   eq.match(ui.main.innerHTML,/Yuki/)
   await ui.click('check',1)
   eq.equal(ui.run('pr.realXP'),20)
+  await ui.click('custom')
+  ui.change('name','Dessiner un paysage')
+  const estimate=ui.run('estimateQuest(draft)')
+  await ui.saveQuest(true)
+  eq.equal(ui.run('pr.realXP'),20+estimate)
   await ui.click('disconnect')
   eq.match(ui.main.innerHTML,/Se connecter/)
   await ui.click('signup')
   await ui.submit({name:'Kei',password,invite})
   eq.match(ui.main.innerHTML,/Kei/)
-  eq.doesNotMatch(ui.main.innerHTML,/Yuki/)
+  eq.doesNotMatch(ui.main.innerHTML,/Yuki|Dessiner un paysage/)
   eq.equal(ui.run('pr.realXP'),0)
   await ui.click('disconnect')
   await ui.submit({name:'Yuki',password})
   eq.match(ui.main.innerHTML,/Yuki/)
-  eq.equal(ui.run('pr.realXP'),20)
+  eq.match(ui.main.innerHTML,/Dessiner un paysage/)
+  eq.equal(ui.run('pr.realXP'),20+estimate)
+})
+test('Accueil · création directe, gain estimé, validation et relecture', async()=>{
+  const storage=new Map()
+  const {main,run,click,change,saveQuest}=boot(storage)
+  eq.match(main.innerHTML,/Créer mon activité/)
+  eq.match(main.innerHTML,/Catalogue/)
+  eq.doesNotMatch(main.innerHTML,/Rejoindre un groupe/)
+  await click('custom')
+  eq.match(main.innerHTML,/Nouvelle activité/)
+  change('name','Dessiner un personnage')
+  eq.equal(run('draft.group'),6)
+  eq.equal(run('draft.stat'),1)
+  eq.equal(run('draft.unit'),'min')
+  eq.equal(run('draft.target'),20)
+  change('other','weekly')
+  const preview=run('estimateQuest(draft)')
+  eq.equal(run('player.quests.length'),5)
+  await saveQuest(true)
+  eq.equal(run('pr.realXP'),preview)
+  eq.match(run('toasts.textContent'),new RegExp('^\\+'+preview+' XP'))
+  eq.equal(run('player.quests.at(-1).repeat'),'weekly')
+  eq.equal(boot(storage).run('player.log[today][6].amount'),20)
+  await click('custom')
+  change('name','Boire de l’eau')
+  eq.equal(run('draft.unit'),'L')
+  change('target','3')
+  change('group','6')
+  change('stat','0')
+  change('name','Lire un manga')
+  eq.equal(run('draft.target'),3)
+  eq.equal(run('draft.group'),6)
+  eq.equal(run('draft.stat'),0)
+  await click('backJournal')
+  eq.equal(run('player.quests.length'),6)
+})
+test('Catalogue · reprendre la recherche, planifier une activité et respecter le calendrier',async()=>{
+  const {main,run,click,change,saveQuest}=boot()
+  await click('add')
+  run(`$('#filter').value='Japonais <kana>'`)
+  await click('custom')
+  eq.match(main.innerHTML,/Japonais &lt;kana&gt;/)
+  eq.equal(run('draft.group'),1)
+  await click('backJournal')
+  run('showDay(G.offset(today,1))')
+  await click('add')
+  await click('choose',0)
+  eq.equal(run('draft.name'),run('catalog[0].name'))
+  eq.equal(run("$('#new').querySelector('.logNow').hidden"),true)
+  change('other','monthly')
+  await saveQuest(false)
+  eq.match(main.innerHTML,/Prévu/)
+  eq.equal(run('player.quests.at(-1).start'),run('G.offset(today,1)'))
+  eq.equal(run('pr.realXP'),0)
+  eq.equal(run("firstDay({date:'2026-03-07',repeat:'weekdays'})"),'2026-03-09')
+})
+test('Accueil et monde · le même code permet de rejoindre un groupe',async()=>{
+  const player=boot().run('G.create("Yuki")')
+  const {main,dialog,click}=boot(new Map(),async()=>Response.json({player}))
+  await settled()
+  for(const view of ['home','world']){
+    await click(view)
+    eq.match(main.innerHTML,/Rejoindre un groupe/)
+    await click('join')
+    eq.match(dialog.innerHTML,/Code du salon/)
+    await click('dismiss')
+  }
 })
 test('Écrans, validation, persistance, combat, inventaire et duel local', async()=>{
   const storage=new Map()

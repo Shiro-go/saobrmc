@@ -16,7 +16,7 @@ const field=(name,title,content)=>`<label>${title}<select name="${name}">${conte
 const dateText=(d,style='long')=>new Date(d+'T12:00Z').toLocaleDateString('fr-FR',{day:'numeric',month:style,timeZone:'UTC'})
 const compact=n=>n.toLocaleString('fr-FR')
 const nav=[['home','House','Accueil'],['profile','UserRound','Personnage'],['bag','Backpack','Inventaire'],['world','Map','Monde'],['arena','Swords','Arène']]
-const logo=`<svg aria-hidden="true" viewBox="0 0 44 44" width="39" height="39"><path fill="#996bff" d="M22 0 27 9 23 23 19 23 17 9ZM1 9 14 15 21 29 10 23ZM43 9 30 15 23 29 34 23ZM6 24 19 31 22 44 12 32ZM38 24 25 31 22 44 32 32Z"/><path fill="#e1ceff" d="M22 3 24 11 22 30 20 11ZM5 11 15 16 19 24ZM39 11 29 16 25 24Z"/></svg>`
+const logo=`<svg aria-hidden="true" viewBox="0 0 40 40" width="34" height="34"><path fill="#ad79ff" d="M20 0 27 13 40 20 27 27 20 40 13 27 0 20 13 13Z"/><path fill="#efe0ff" d="M20 0V12L12 20H0L13 13Z"/><path fill="#7345c8" d="M40 20H28L20 28V40L27 27Z"/><path fill="#24174b" d="M20 9 23 17 31 20 23 23 20 31 17 23 9 20 17 17Z"/></svg>`
 const storeKey='brmc-v1', get=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}}
 let saving=true
 function save(key,value){try{localStorage.setItem(key,JSON.stringify(value))}catch{saving=false}}
@@ -51,60 +51,10 @@ function hide(){dlg.close();dlg.innerHTML=''}
 function bar(icon,name,amount,max,color,cls=''){
   return `<div class="bar ${cls}" style="--bar:${color}">${icon}<b>${name}</b><div class="track"><i style="width:${Math.min(100,amount/max*100)}%"></i></div><strong>${compact(amount)} <span>/ ${compact(max)}</span></strong></div>`
 }
-function banner(){
-  return `<section class="banner">
-    <div class="identity">
-      <div class="row heroName"><h1>${esc(player.name)}</h1><span class="level">Niv. ${pr.lv}</span></div>
-      <button class="heroClass row" data-act="profile">${ico('Swords',17)} ${classes[player.job][0]} ${ico('ChevronRight',15)}</button>
-      <div class="bars">
-        ${bar(art(14,21),'PV',unit.max-player.injury,unit.max,'#ff577d')}
-        ${bar(ico('Zap',19),'END',unit.energy-player.fatigue,unit.energy,'#45dfbc')}
-        ${bar(art(15,21),'XP',pr.xp,pr.cost,'#aa7dff')}
-      </div>
-    </div>
-    <button class="location row" data-act="world">${ico('MapPin',16)} Palier ${player.stage+1}<span>·</span>${areas[player.stage][0]}</button>
-  </section>`
-}
 function attributes(short=false){
   return `<section class="panel attrs">${heading('Sparkles','Caractéristiques',short?iconButton('profile','ChevronRight','Fiche détaillée'): '<span class="pill">'+pr.budget+' pts libres</span>')}
     <div class="statGrid">${stats.map(([name,icon,color,help],i)=>`<button class="stat row" data-act="stat" data-id="${i}" title="${help}"><span style="color:${color}">${ico(icon,18)}</span>${name}<strong class="push">${pr.values[i]}</strong></button>`).join('')}</div>
   </section>`
-}
-function questRow(q){
-  const entry=player.log[selected]?.[q.id],qty=entry?.amount||0,done=qty>=q.target
-  const xp=Math.round(pr.awards[selected+'-'+q.id]||0)
-  const possible=selected>=G.offset(today,-6)&&selected<=today
-  const award=done||qty?xp:possible?G.preview(player,q,selected,today):0
-  const unitText=q.unit==='fois'&&q.target===1?'':(qty?qty+' / ':'')+q.target+' '+q.unit
-  return `<div class="quest row ${done?'checked':''}">
-    <button class="qcontent row" data-act="entry" data-id="${q.id}">
-      <span class="tile c${q.icon%6}">${art(q.icon,35)}</span>
-      <span class="qtext"><b>${esc(q.name)}</b><small>${groups[q.group][0]}${unitText?' <em>·</em> '+unitText:''}${timer?.id===q.id&&timer.date===selected?' · ⏱':''}</small></span>
-    </button>
-    <span class="award">${selected>today?'Prévu':'+'+award+' XP'}</span>
-    ${button('check',ico('Check',16),'check',q.id,`aria-label="${done?'Annuler':'Valider'} ${esc(q.name)}" aria-pressed="${done}" ${possible?'':'disabled'}`)}
-  </div>`
-}
-function journal(){
-  const qs=player.quests.filter(q=>G.due(q,selected)),n=qs.filter(q=>player.log[selected]?.[q.id]?.amount>=q.target).length
-  const editable=selected>=G.offset(today,-6)
-  const isNow=selected===today
-  return `<section class="panel journal">
-    ${heading('ScrollText',isNow?'Quêtes du jour':'Quêtes du '+dateText(selected),' <span class="count">'+n+' / '+qs.length+'</span>'+iconButton('calendar','CalendarDays','Calendrier')+(editable?button('add',ico('Plus',17)+' Ajouter','primary') : ''))}
-    ${player.rest.includes(selected)?'<div class="notice">Jour de repos · aucune pénalité</div>':''}
-    ${qs.length?qs.sort((a,b)=>Number((player.log[selected]?.[a.id]?.amount||0)>=a.target)-Number((player.log[selected]?.[b.id]?.amount||0)>=b.target)).map(questRow).join(''):'<p class="empty">Aucune quête prévue pour ce jour.</p>'}
-    <div class="row foot">${button('calendar',ico('History',16)+' Journal','subtle')}${button(isNow?'rest':'today',isNow?ico('Leaf',16)+(player.rest.includes(today)?' Reprendre':' Repos'):'Revenir à aujourd’hui','subtle push')}</div>
-  </section>`
-}
-function explore(){
-  const s=player.stage
-  return `<section class="explore landscape land${s}">
-    <div class="zoneInfo"><div class="kicker">${ico('Compass',16)} PALIER ${s+1}</div>
-    <h2>${areas[s][1]}</h2>${button('world','Explorer '+ico('ArrowRight',17),'glass')}</div>
-  </section>`
-}
-function home(){
-  return banner()+`<div class="layout">${journal()}<aside>${explore()}${attributes(true)}</aside></div>`
 }
 function profile(){
   return `<div class="layout profile"><aside>
@@ -140,7 +90,7 @@ function inventory(){
   <aside><section class="panel character center">${sprite(player.avatar,165)}<h2>${esc(player.name)}</h2><p>${player.worn.map(i=>gear[i][0]).join(' · ')}</p></section>${attributes(true)}</aside></div>`
 }
 function world(){
-  return `<div class="pageTitle row"><h1>Monde</h1>${button('camp',ico('Tent')+' Se reposer','secondary')}</div>
+  return `<div class="pageTitle row"><h1>Monde</h1><div class="row worldActions">${online?button('join',ico('Users')+' Rejoindre un groupe','secondary'):''}${button('camp',ico('Tent')+' Se reposer','secondary')}</div></div>
     <div class="floors">${areas.map(([name,place],i)=>`<button data-act="zone" data-id="${i}" class="landscape area land${i} ${zone===i?'current':''}" ${i>player.stage?'disabled':''}>
       <span class="kicker">${ico(player.stage>=i?'MapPin':'Lock',15)} PALIER ${i+1}</span><b>${name}</b></button>`).join('')}</div>
     <div class="row sectionTitle"><h2>${areas[zone][1]}</h2><span class="hint push">${unit.max-player.injury} / ${unit.max} PV</span></div>
@@ -178,7 +128,7 @@ function arena(){
       <p>Deux joueurs sur cet appareil. Chacun choisit sa technique en secret à tour de rôle. Les deux combattants ont tes stats.</p>
       ${button('localduel','Défier un ami','primary')}</section>
       <section class="panel pad">${heading('Users','Jeu en ligne')}
-      ${online?`<p>Duels amicaux et groupes de deux à quatre joueurs. Pour la coopération, ouvre le Monde et sélectionne « En groupe ».</p>
+      ${online?`<p>Duels amicaux et groupes de deux à quatre joueurs. Dans Monde, crée une rencontre avec « En groupe » ou rejoins un groupe avec son code.</p>
         <div class="row bot">${button('duel','Créer un duel','primary')}${button('join','Rejoindre','secondary')}</div>`:
       `<p>Le mode en ligne nécessite le serveur inclus dans les sources. Ouvre l’adresse de ton hôte pour rejoindre une partie. Ta sauvegarde solo reste ici.</p>${button('onlineHelp','Comment jouer en ligne ?','secondary')}`}
       </section></div>`
@@ -217,48 +167,27 @@ function render(){
   if(!player)return
   document.body.classList.toggle('light',!!pref.light)
   const fight=hot||room?.fight||player.fight
+  const atHome=view==='home'&&!fight&&!room
+  document.body.classList.toggle('atHome',atHome)
+  if(!atHome)draft=null
   pr=G.progress(player,today);unit=G.hero(player)
   topbar.innerHTML=`<div class="shell row">
     <button class="brand row" data-act="home">${logo}<span>SAO <i>/</i> <b>BRMC</b></span></button>
-    <nav>${nav.map(([key,icon,title])=>button(key,ico(icon,19)+title,view===key?'current':'')).join('')}</nav>
+    <nav aria-label="Navigation principale">${nav.map(([key,icon,title])=>button(key,ico(icon,19)+title,view===key?'current':'')).join('')}</nav>
     <div class="tools row">${button('bag',money(player.gold),'balance','','aria-label="Inventaire et monnaie"')}
     ${iconButton('sound',pref.sound?'Volume2':'VolumeX',pref.sound?'Couper le son':'Activer le son')}${iconButton('settings','Settings','Paramètres')}</div>
     </div>`
   main.innerHTML=(!saving?'<div class="notice">Stockage indisponible. Exporte ta sauvegarde avant de quitter.</div>':'')+
     (fight?combat(fight):room?arena():({home,profile,bag:inventory,world,arena})[view]())
+  if(atHome&&draft)bindQuestForm()
   refreshTime()
 }
 function navigate(key){
   if(player.fight||room||hot){toast('Termine ou quitte la rencontre en cours.');return}
+  draft=null
   view=key;if(key==='world')zone=player.stage
   if(key==='home')selected=today
   hide();render();window.scrollTo(0,0)
-}
-function add(){
-  modal('Ajouter une quête',`<div class="row search">${ico('Search')}<input id="filter" placeholder="Rechercher une activité…" aria-label="Rechercher"></div>
-    <div class="row bot"><select id="group" aria-label="Domaine"><option value="">Tous les domaines</option>${choices(groups.map(g=>g[0]),-1)}</select>
-    ${button('custom','Créer '+ico('Plus'),'primary')}</div>
-    <div class="list" id="results"></div>`)
-  const normalize=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replaceAll('’',"'")
-  const filter=()=>{
-    const g=$('#group').value,t=normalize($('#filter').value)
-    $('#results').innerHTML=catalog.map((q,id)=>(g===''||q.group==g)&&normalize(q.name+' '+groups[q.group][0]).includes(t)?
-      button('choose',art(q.icon,29)+`<span>${q.name}</span><small class="push">${groups[q.group][0]}</small>`,'item row',id):'').join('')||'<p>Aucun résultat. Crée ta propre quête.</p>'
-  }
-  $('#group').onchange=filter;$('#filter').oninput=filter;filter()
-}
-function newQuest(q){
-  const g=q?.group??Number($('#group').value)
-  const name=q?.name||$('#filter').value
-  modal('Nouvelle quête',`<form id="new"><label>Nom<input name="name" maxlength="60" required value="${esc(name)}" placeholder="Nom de l’activité"></label>
-    ${field('group','Domaine',choices(groups.map(v=>v[0]),g))}
-    <div class="fields"><label>Objectif<input name="target" type="number" min="1" max="9999" value="${q?.target||1}" required></label>
-    ${field('unit','Unité',G.units.map(v=>option(v,v,q?.unit||'fois')).join(''))}</div>
-    ${field('repeat','Fréquence',['Une seule fois','Tous les jours','Du lundi au vendredi','Chaque semaine','Chaque mois'].map((l,i)=>option(['once','daily','weekdays','weekly','monthly'][i],l,'once')).join(''))}
-    ${field('stat','Caractéristique principale',choices(stats.slice(0,7).map(v=>v[0]),groups[g][2][0]))}
-    <button class="primary">Ajouter au journal du ${dateText(selected)}</button></form>`)
-  const f=$('#new').elements
-  f.group.onchange=()=>{f.stat.value=groups[f.group.value][2][0]}
 }
 function record(q){
   if(selected>today)return modal(esc(q.name),'<p>Prévue le '+dateText(selected)+' · '+q.target+' '+q.unit+'</p>'+button('archive','Retirer cette quête','secondary',q.id))
@@ -285,7 +214,7 @@ function calendar(){
     <p>Choisis une date future pour planifier une quête. Les points indiquent les jours actifs. Les sept derniers jours sont modifiables.</p>`)
   $('#date').onchange=e=>{if(e.target.value&&e.target.value<=G.offset(today,365))showDay(e.target.value)}
 }
-function showDay(d){selected=d;hide();view='home';render()}
+function showDay(d){draft=null;selected=d;hide();view='home';render()}
 function appearance(){
   modal('Personnalisation',`<form id="appearance"><label>Pseudo<input name="name" required maxlength="18" value="${esc(player.name)}"></label>
     <div class="avatars">${[0,1,2,3].map(i=>`<label><input type="radio" name="avatar" value="${i}" ${player.avatar===i?'checked':''}>${sprite(i,90)}</label>`).join('')}</div>
@@ -410,6 +339,7 @@ async function act(a,msg){
   if(busy)return false
   busy=true
   const old=pr.realXP,lv=pr.lv
+  const journalScroll=(a.type==='record'||a.type==='archive')&&$('#questSide')?.scrollTop
   try{
     if(online)sync(await api('action',{...a,revision:player.revision,round:room?.fight?.round,roomCode:room?.code}))
     else{
@@ -418,13 +348,15 @@ async function act(a,msg){
       const copy=structuredClone(player)
       F.apply(copy,a,today);player=copy;save(storeKey,player)
     }
+    if(a.type==='create')draft=null
     hide();render()
-    if(a.type==='record'||a.type==='archive'){
-      if(timer?.id===a.id&&timer.date===a.date){timer=null;save(clockKey,null);render()}
+    if(a.type==='record'||a.type==='archive'||(a.type==='create'&&a.complete)){
+      if(timer&&timer.id===a.id&&timer.date===a.date){timer=null;save(clockKey,null);render()}
       const xp=pr.realXP-old
       msg=(xp>0?'+':'')+xp+' XP'+(pr.lv>lv?' · Niveau '+pr.lv+' !':' · Journal mis à jour')
       tick(xp>0)
     }else if(a.type==='move')tick(false)
+    if(journalScroll&&$('#questSide'))$('#questSide').scrollTop=journalScroll
     if(msg)toast(msg)
     return true
   }catch(e){
@@ -437,6 +369,7 @@ async function act(a,msg){
 }
 function login(message='',signup=false){
   hide()
+  draft=null;document.body.classList.toggle('atHome',false)
   player=room=hot=pr=unit=timer=series=hiddenMove=null
   curtain=false;seat=0;selectedSlots=[]
   selected=today=G.day();view='home';tab='gear'
@@ -488,7 +421,7 @@ document.addEventListener('submit',async e=>{
     return
   }
   if(!player)return
-  if(f.id==='new')await act({type:'create',...v,group:+v.group,stat:+v.stat,icon:groups[v.group][1],target:+v.target,date:selected},'Quête ajoutée')
+  if(f.id==='new'&&draft)return submitQuest(e.submitter?.value==='complete')
   if(f.id==='record')await act({type:'record',id:+f.dataset.id,amount:+v.amount,diff:+v.diff,quality:+v.quality,date:selected})
   if(f.id==='appearance')await act({type:'profile',name:v.name,avatar:+v.avatar,origin:v.origin?+v.origin:null},'Personnage enregistré')
   if(f.id==='join')await act({type:'join',code:v.code.trim().toUpperCase()})
@@ -511,6 +444,8 @@ document.addEventListener('click',async e=>{
     case 'add':return add()
     case 'choose':return newQuest(catalog[id])
     case 'custom':return newQuest()
+    case 'backJournal':return closeEditor()
+    case 'rewardInfo':return modal('Gain estimé','<p>Cette estimation suppose un objectif atteint et une difficulté normale. Elle tient compte des activités du même domaine et de ta régularité.</p><p>Ouvre une quête pour ajuster ta progression, la difficulté et le résultat.</p>')
     case 'entry':return record(q)
     case 'timer':
       if(timer&&timer.id===id&&timer.date===selected){
@@ -535,7 +470,7 @@ document.addEventListener('click',async e=>{
     case 'settings':return settings()
     case 'theme':pref.light=!pref.light;save('prefs',pref);render();return settings()
     case 'export':return download()
-    case 'help':return modal('Guide de jeu','<p>Coche une quête pour la valider ou touche son nom pour saisir une progression partielle et ajuster la difficulté. Le calendrier permet de corriger les sept derniers jours.</p><p>Chaque tâche entraîne ton personnage. Au niveau 2, choisis une classe. Dans le monde, surveille l’intention du monstre et combine Brise-garde et Estoc pour des critiques.</p><p>Les victoires ouvrent les rencontres suivantes. Le feu de camp restaure tes PV et ton endurance. Les gains généraux des combats sont limités à 40 XP par jour.</p>')
+    case 'help':return modal('Guide de jeu','<p>Depuis l’accueil, utilise « Créer mon activité » pour ta propre quête ou « Catalogue » pour choisir un modèle.</p><p>Coche une quête pour la valider ou touche son nom pour saisir une progression partielle et ajuster la difficulté. Le calendrier permet de corriger les sept derniers jours.</p><p>Chaque tâche entraîne ton personnage. Au niveau 2, choisis une classe. Dans le monde, surveille l’intention du monstre et combine Brise-garde et Estoc pour des critiques.</p><p>Les victoires ouvrent les rencontres suivantes. Le feu de camp restaure tes PV et ton endurance. Les gains généraux des combats sont limités à 40 XP par jour.</p>')
     case 'kana':return kana()
     case 'katakana':return kana(true)
     case 'syllable':return answerKana(id)
@@ -593,7 +528,7 @@ document.addEventListener('click',async e=>{
 setInterval(()=>{
   if(!player)return
   refreshTime()
-  if(G.day()!==today&&!dlg.open){today=G.day();selected=today;render()}
+  if(G.day()!==today&&!dlg.open){today=G.day();if(!draft)selected=today;render()}
 },1000)
 let polling=false
 async function poll(){

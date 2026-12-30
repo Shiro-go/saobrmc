@@ -3,7 +3,7 @@ const Game = (A => {
   const days=['lun.','mar.','mer.','jeu.','ven.','sam.','dim.']
   const difficulties=['Triviale','Facile','Normale','Difficile','Très difficile']
   const outcomes=['Tentative','Partiel','Atteint','Dépassé']
-  const units=['min','fois','pages','exercices','mots','étapes']
+  const units=['min','fois','pages','exercices','mots','étapes','L']
   const day=(now=Date.now())=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris'}).format(now)
   const offset=(d,n)=>new Date(Date.parse(d)+86400000*n).toISOString().slice(0,10)
   const weekday=d=>(new Date(d).getUTCDay()+6)%7
@@ -118,9 +118,15 @@ const Game = (A => {
     const q=p.quests.find(q=>q.id===a.id)
     requireThat(!p.fight,'Termine ton combat avant cette action.')
     switch(a.type){
-      case 'create':
+      case 'create':{
         requireThat(p.quests.length<1500,'Journal complet')
-        p.quests.push(quest(a,d,p.next++));break
+        const added=quest(a,d,p.next)
+        if(a.complete===true)requireThat(d<=today&&due(added,d),'Cette quête ne peut pas être validée à cette date.')
+        p.quests.push(added);p.next++
+        // Une seule transaction. Les règles et les gains sont ceux d'une validation ordinaire.
+        if(a.complete===true)return doAction(p,{type:'record',id:added.id,amount:added.target,date:d},today)
+        break
+      }
       case 'archive':
         requireThat(q&&due(q,d))
         if(p.log[d]?.[q.id])delete p.log[d][q.id]
