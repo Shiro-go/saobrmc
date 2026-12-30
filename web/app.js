@@ -5,7 +5,7 @@ const G=Game, F=Fight, main=$('#main'), dlg=$('#modal'), topbar=$('#top')
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const ico=(name,size=18)=>`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]||icons.Star}</svg>`
 const art=(n,size=36,sheet='items')=>`<i class="pixel ${sheet}" style="width:${size}px;--x:${n%4*100/3}%;--y:${Math.floor(n/4)*100/3}%"></i>`
-const sprite=(n,size=145)=>'<img class="pixel portraitSprite" width="'+size+'" data-cycle="idle" data-sprite="'+n+'" alt="" src="'+Motion.frame(n,'idle_1')+'">'
+const sprite=(n,size=145,hue=0)=>'<img class="pixel portraitSprite" style="--hue:'+hue+'deg" width="'+size+'" data-cycle="idle" data-sprite="'+n+'" alt="" src="'+Motion.frame(n,'idle_1')+'">'
 const money=n=>`<span class="money">${art(12,21)} ${n}</span>`
 const button=(key,title,css='',id='',attr='')=>`<button type="button" class="${css}" data-act="${key}" data-id="${id}" ${attr}>${title}</button>`
 const iconButton=(key,icon,alt,id='',css='')=>button(key,ico(icon,20),'icon '+css,id,`title="${alt}" aria-label="${alt}"`)
@@ -131,9 +131,9 @@ function combat(b,playing){
   const shown=playing?b.units.map((v,i)=>({...v,...b.playback.start[i]})):b.units
   const ally=shown.slice(0,-1).filter((_,j)=>j!==me)
   return `<section class="battle">
-    <div class="row pageTitle"><h2>Tour ${turn} <span class="hint">· ${b.id===-1?room?.agree.every(Boolean)?'Duel avec enjeu':'Duel amical':areas[Math.floor(b.id/3)][1]}</span></h2>
+    <div class="row pageTitle"><h2>Tour ${turn} <span class="hint">· ${b.id===-1?room?.agree.every(Boolean)?'Duel avec enjeu':'Duel amical':F.areaOf(b.id).place}</span></h2>
     ${room&&!b.end?'<b id="deadline"></b>':''}${playing?button('skip','Passer','secondary'):b.end?'':button('retreat','Abandonner','secondary')}</div>
-    <div class="duelScene landscape land${b.id===-1?1:Math.floor(b.id/3)}">
+    <div class="duelScene landscape land${b.id===-1?1:F.floorOf(b.id)}">
       <div class="row fighter">${hud(shown[me],me)}${hud(shown[foe],foe)}</div>
       ${playing?'<div class="moveCaption" role="status"></div>':''}
       ${Motion.stage(b,me,foe,playing)}
@@ -317,9 +317,11 @@ async function restore(e){
     for(const k of ['start','next','log','rest','wins','duels','losses','history','points','origin','avatar','job','gold','bag','worn','slots','skills','classes','stage','injury','fatigue','pots','battleXP','revision'])clean[k]=p[k]
     const dateOk=d=>typeof d==='string'&&G.offset(d,0)===d
     G.requireThat(dateOk(p.start)&&[p.next,p.duels,p.losses,p.gold,p.injury,p.fatigue,p.pots,p.battleXP,p.revision].every(x=>Number.isSafeInteger(x)&&x>=0&&x<1e8))
-    G.integer(p.avatar,0,3);G.integer(p.stage,0,2);G.integer(p.job,0,10)
+    G.integer(p.avatar,0,3);G.integer(p.stage,0,p.wins.length===9?2:areas.length-1);G.integer(p.job,0,10)
+    G.requireThat([9,Atlas.enemies.length].includes(p.wins.length))
+    if(p.legacyBosses)clean.legacyBosses=areas.slice(0,3).filter(a=>p.legacyBosses.includes(a.boss)&&p.wins[a.prey[0]]&&p.wins[a.prey[1]]).map(a=>a.boss)
     if(p.origin!=null)G.integer(p.origin,0,6)
-    for(const [list,max,length] of [[p.bag,8],[p.worn,8],[p.slots,8,6],[p.points,1e6,8],[p.skills,1e6,9],[p.wins,1e6,9],[p.classes,1e7,11]])
+    for(const [list,max,length] of [[p.bag,gear.length-1],[p.worn,gear.length-1],[p.slots,8,6],[p.points,1e6,8],[p.skills,1e6,9],[p.wins,1e6],[p.classes,1e7,11]])
       G.requireThat(Array.isArray(list)&&(!length||list.length===length)&&list.every(v=>Number.isInteger(v)&&v>=0&&v<=max))
     for(const q of p.quests){
       G.requireThat(dateOk(q.start)&&(!q.until||dateOk(q.until)))
@@ -332,7 +334,7 @@ async function restore(e){
       for(const r of Object.values(entries)){G.integer(r.diff,0,4);G.integer(r.amount,1,9999);G.integer(r.quality,0,3)}
     }
     clean.history=p.history.filter(h=>dateOk(h.d)&&Number.isInteger(h.xp))
-    G.progress(clean);G.hero(clean)
+    G.upgrade(clean);G.progress(clean);G.hero(clean)
     if(confirm('Remplacer ta partie locale par celle de '+p.name+' ?')){
       player=clean;save(storeKey,player);hide();navigate('home');toast('Sauvegarde importée.')
     }
@@ -363,7 +365,7 @@ async function act(a,msg){
     if(online)sync(await api('action',{...a,revision:player.revision,round:room?.fight?.round,roomCode:room?.code}))
     else{
       const latest=get(storeKey,null)
-      if(latest&&latest.revision!==player.revision){player=latest;hide();render();throw Error('Partie actualisée. Réessaie cette action.')}
+      if(latest&&latest.revision!==player.revision){player=G.upgrade(latest);hide();render();throw Error('Partie actualisée. Réessaie cette action.')}
       const copy=structuredClone(player)
       F.apply(copy,a,today);player=copy;save(storeKey,player)
     }
@@ -495,7 +497,7 @@ document.addEventListener('click',async e=>{
     case 'motion':pref.noMotion=!pref.noMotion;save('prefs',pref);render();return settings()
     case 'skip':return render()
     case 'export':return download()
-    case 'help':return modal('Guide de jeu','<p>Depuis l’accueil, utilise « Créer mon activité » pour ta propre quête ou « Catalogue » pour choisir un modèle.</p><p>Coche une quête pour la valider ou touche son nom pour saisir une progression partielle et ajuster la difficulté. Le calendrier permet de corriger les sept derniers jours.</p><p>Chaque tâche entraîne ton personnage. Au niveau 2, choisis une classe. Dans le monde, surveille l’intention du monstre et combine Brise-garde et Estoc pour des critiques.</p><p>Les victoires ouvrent les rencontres suivantes. Le feu de camp restaure tes PV et ton endurance et impose 10 min de repos avant de repartir. Les gains généraux des combats sont limités à 40 XP par jour.</p>')
+    case 'help':return modal('Guide de jeu','<p>Depuis l’accueil, utilise « Créer mon activité » pour ta propre quête ou « Catalogue » pour choisir un modèle.</p><p>Coche une quête pour la valider ou touche son nom pour saisir une progression partielle et ajuster la difficulté. Le calendrier permet de corriger les sept derniers jours.</p><p>Chaque tâche entraîne ton personnage. Au niveau 2, choisis une classe. Dans le monde, surveille l’intention du monstre et combine Brise-garde et Estoc pour des critiques.</p><p>Découvre les 15 paliers dans Monde. Bats les cinq espèces d’un palier pour accéder à son boss. Le feu de camp restaure tes PV et ton endurance et impose 10 min de repos avant de repartir. Les gains généraux des combats sont limités à 40 XP par jour.</p>')
     case 'kana':return kana()
     case 'katakana':return kana(true)
     case 'syllable':return answerKana(id)
@@ -510,7 +512,11 @@ document.addEventListener('click',async e=>{
       return techniques()
     case 'saveSlots':return act({type:'slots',slots:selectedSlots},'Techniques enregistrées')
     case 'shop': case 'gear':tab=key;return render()
-    case 'zone':zone=id;return render()
+    case 'floors':return floorPicker()
+    case 'foeInfo':return foeInfo(id)
+    case 'zone':
+      if(id<0||id>player.stage)return
+      zone=id;hide();return render()
     case 'camp':
       if(confirm('Récupérer tes PV et ton endurance ? La chasse sera suspendue pendant 10 minutes.'))return act({type:'camp'},'Repos commencé · 10 minutes')
       return
@@ -524,7 +530,7 @@ document.addEventListener('click',async e=>{
     case 'close':
       if(hot){hot=null;return render()}
       if(room){
-        if(room.id!==-1){view='world';zone=Math.floor(room.id/3)}
+        if(room.id!==-1){view='world';zone=F.floorOf(room.id)}
         return act({type:'exit'})
       }
       zone=player.stage;view='world';return act({type:'close'})
@@ -604,7 +610,7 @@ if(online){
   setInterval(poll,1800)
 }else{
   const local=get(storeKey,null)
-  player=local||G.create()
+  player=local?G.upgrade(local):G.create()
   if(!local)save(storeKey,player)
   timer=get(clockKey,null)
   zone=player.stage

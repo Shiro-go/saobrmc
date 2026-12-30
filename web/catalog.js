@@ -1,5 +1,5 @@
 // Les positions dans les listes font partie du format des sauvegardes.
-const Atlas = (() => {
+const Atlas = (world => {
   const stats = [
     ['Force','BicepsFlexed','#ff8889','Dégâts des attaques physiques'],
     ['Dextérité','Crosshair','#f9b866','Précision des techniques'],
@@ -31,11 +31,7 @@ const Atlas = (() => {
   const catalog=groups.flatMap(([label,icon,weights,list],group)=>list.split('|').map(name=>({
     name,group,icon,unit:[3,11,14].includes(group)?'fois':'min',target:[3,11,14].includes(group)?1:20
   })))
-  const areas=[
-    ['Val d’Aster','Bois des lucioles','Goutte azur','Loup d’ombre','Colosse de mousse'],
-    ['Hauts de givre','Passage boréal','Noctule givrée','Garde oublié','Griffon polaire'],
-    ['Cité des cendres','Remparts de braise','Sentinelle de lave','Chevalier ardent','Drake pourpre']
-  ]
+  const {areas,enemies,patterns}=world
   const classes=[
     ['Aventurier',0,3,4],['Épéiste',2,0,1],['Éclaireur',2,2,5],['Gardien',2,3,4],
     ['Lancier',3,1,0],['Duelliste',4,1,2],['Tacticien',4,6,5],['Berserker',5,0,4],
@@ -46,9 +42,8 @@ const Atlas = (() => {
     ['Lame de voyage',0,13,0,15,'Arme'],['Rapière solaire',75,13,1,42,'Arme'],
     ['Talisman sylvestre',60,10,3,30,'Charme'],['Bottes du vent',55,3,2,34,'Pieds'],
     ['Lame du guetteur',110,13,0,55,'Arme'],['Éclat de chance',90,15,7,48,'Charme'],
-    ['Cœur de la forêt',0,10,3,65,'Charme'],['Griffe boréale',0,13,0,85,'Arme'],
-    ['Étoile du drake',0,15,6,100,'Charme']
+    ...world.trophies
   ]
-  return {groups,stats,catalog,areas,classes,gear}
-})()
+  return {groups,stats,catalog,areas,enemies,patterns,classes,gear}
+})(typeof module!=='undefined'?require('./world.js'):World)
 if(typeof module!=='undefined') module.exports=Atlas

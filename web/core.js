@@ -52,6 +52,16 @@ const Game = (A => {
       target:integer(o.target,1,o.unit==='min'?1440:9999),unit:o.unit,
       stat:integer(o.stat??groups[group][2][0],0,6)}
   }
+  function upgrade(p){
+    // L'ancien monde comptait neuf rencontres. Ne pas verrouiller un boss
+    // accessible avant la mise à jour ni exiger une seconde victoire finale.
+    if(p.wins.length===9){
+      p.legacyBosses=A.areas.slice(0,3).filter(a=>p.wins[a.prey[0]]&&p.wins[a.prey[1]]).map(a=>a.boss)
+      if(p.wins[8])p.stage=Math.max(p.stage,3)
+    }
+    while(p.wins.length<A.enemies.length)p.wins.push(0)
+    return p
+  }
   function create(name='Aventurier',date=day()){
     const initial=[
       ['Lire un livre',0,'min',30,0],['Étudier le japonais',1,'min',20,2],
@@ -61,7 +71,7 @@ const Game = (A => {
     return {format:1,name:label(name,18),start:date,avatar:0,job:0,origin:null,
       quests:initial.map(([name,group,unit,target,icon],id)=>quest({name,group,unit,target,icon,repeat:'daily'},date,id+1)),
       next:6,log:{},rest:[],points:Array(8).fill(0),battleXP:0,gold:100,bag:[0],worn:[0],
-      slots:[0,1,2,3,4,5],skills:Array(9).fill(0),wins:Array(9).fill(0),duels:0,
+      slots:[0,1,2,3,4,5],skills:Array(9).fill(0),wins:Array(A.enemies.length).fill(0),duels:0,
       losses:0,classes:Array(11).fill(0),stage:0,injury:0,fatigue:0,pots:3,history:[],fight:null,revision:0}
   }
   function level(xp){
@@ -211,6 +221,6 @@ const Game = (A => {
     if(pr.lv<classes[p.job][1])p.job=0
     if(pr.lv<3&&p.slots.includes(8))p.slots=[0,1,2,3,4,5]
   }
-  return {day,offset,weekday,days,difficulties,outcomes,units,due,quest,create,level,progress,preview,activityRate,hero,doAction,requireThat,integer,label,picture}
+  return {upgrade,day,offset,weekday,days,difficulties,outcomes,units,due,quest,create,level,progress,preview,activityRate,hero,doAction,requireThat,integer,label,picture}
 })(typeof module!=='undefined'?require('./catalog.js'):Atlas)
 if(typeof module!=='undefined')module.exports=Game

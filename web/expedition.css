@@ -1,10 +1,54 @@
-/* Le palier détermine le décor et les deux espèces possibles. */
-.floorSelect .area{height:clamp(110px,10vw,138px);padding:16px 20px}
-.floorSelect .area b{line-height:1.15;text-shadow:0 2px 6px #15102e}
-.floorSelect .area:not(:disabled):hover{box-shadow:inset 0 0 0 2px #c6b0ff}
-.trail{margin:26px 0 18px;flex-wrap:wrap}
-.trail .expand{flex-basis:230px}
-.trail h2{margin-bottom:5px}
+/* Carte des paliers */
+.atlasBanner{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:24px 28px;text-shadow:0 2px 6px #0f0925}
+.atlasBanner h2{font-size:clamp(23px,2.4vw,36px);margin:5px 0 2px;letter-spacing:-.7px}
+.atlasBanner .kicker{color:#e1d3ff}
+.landscape.atlasBanner:not(.land0,.land1,.land2):before{background-position:center 42%;image-rendering:pixelated}
+@media(min-width:800px){
+  .atlasBanner:is(.land0,.land1,.land2):before{background-size:100% auto}
+  .atlasBanner.land0:before{background-position-y:5%}
+  .atlasBanner.land2:before{background-position-y:95%}
+}
+.mapActions{gap:6px;align-self:end}
+.mapActions .glass{background:#12112ddf;border:1px solid #d6bdff70}
+.mapActions .glass[data-act="zone"]{padding:10px}
+.mapActions .glass:not(:disabled):hover{background:#493973}
+.floorMap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:6px}
+dialog:has(.floorMap) .modalHead{position:sticky;top:0;z-index:2;background:var(--surface);box-shadow:0 -16px 0 16px var(--surface)}
+.floorMap .area{height:116px;padding:11px;gap:4px;line-height:1.2;font-size:12px;text-shadow:0 1px 5px #0a0317}
+.floorMap .area b{font-size:17px}
+.floorMap .area:not(:disabled):hover{box-shadow:inset 0 0 0 2px #c6b0ff}
+.floorMap .area:disabled{opacity:.68}
+.floorMap .area:after{background:linear-gradient(0deg,#0d0a22f2,#100c2577)}
+.trail{margin:16px 0;justify-content:space-between;flex-wrap:wrap}
+.prey{display:grid;flex:1}
+.preyRow{width:100%;padding:2px 6px 2px 0;text-align:left;gap:14px}
+.preyRow+.preyRow{border-top:1px solid var(--line)}
+.preyRow:hover{background:var(--hover);border-radius:8px}
+.preyRow>svg{color:var(--muted)}
+.preyRow small,.preyRow .cleared{margin-top:0}
+.foeCard{display:grid;place-items:center}
+.foeMove{border-top:1px solid var(--line);padding:10px 0;gap:12px}
+.foeMove svg{color:var(--accent)}
+.foeMove small{margin:0}
+.foeCard~h2+.foeMove{margin-top:12px}
+.bossDrop{margin-top:16px;border:1px solid var(--line);padding:12px;background:var(--shade);border-radius:12px;gap:14px;font-size:14px}
+.bossDrop b,.conquest{color:#ffdc95}
+.light .bossDrop b,.light .conquest{color:#9e6802}
+.conquest{font-weight:650}
+.bossArt:hover{box-shadow:0 0 0 2px var(--accent)}
+.bossArt:before,.foeCard:before,.duelScene:before{image-rendering:pixelated}
+.land3:before{background:url("art/zone4.webp") center 87%/cover no-repeat}
+.land4:before{background:url("art/zone5.webp") center 87%/cover no-repeat}
+.land5:before{background:url("art/zone6.webp") center 87%/cover no-repeat}
+.land6:before{background:url("art/zone7.webp") center 87%/cover no-repeat}
+.land7:before{background:url("art/zone8.webp") center 87%/cover no-repeat}
+.land8:before{background:url("art/zone9.webp") center 87%/cover no-repeat}
+.land9:before{background:url("art/zone10.webp") center 87%/cover no-repeat}
+.land10:before{background:url("art/zone11.webp") center 87%/cover no-repeat}
+.land11:before{background:url("art/zone12.webp") center 87%/cover no-repeat}
+.land12:before{background:url("art/zone13.webp") center 87%/cover no-repeat}
+.land13:before{background:url("art/zone14.webp") center 87%/cover no-repeat}
+.land14:before{background:url("art/zone15.webp") center 87%/cover no-repeat}
 .reserves,.recovery,.cleared{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
 .reserves svg:first-child{color:#ff7491}
 .reserves svg+svg{color:#53c3aa;margin-left:10px}
@@ -13,8 +57,6 @@
 .expeditions{display:grid;grid-template-columns:1.12fr 1fr;gap:20px}
 .hunt{display:flex;flex-direction:column;background:linear-gradient(145deg,#9667fa09,transparent 55%),var(--surface)}
 .hunt p{font-size:14px;line-height:1.45}
-.prey{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;flex:1}
-.prey>div{display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:6px 6px 13px;border:1px solid var(--line);border-radius:14px;background:radial-gradient(ellipse at 50% 38%,#9f66ee26,transparent 65%),var(--shade)}
 .cleared{margin-top:4px;color:#66dec2;font-size:13px}
 .light .cleared{color:#11775c}
 .huntActions,.friendActions{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
@@ -54,13 +96,11 @@
 .friendStats .row{padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
 .friendActions+.subtle{margin-top:12px;padding-inline:0}
 
-.portraitSprite{max-width:100%;height:auto;filter:drop-shadow(0 5px 5px #0e082a50)}
+.portraitSprite{max-width:100%;height:auto;filter:hue-rotate(var(--hue,0deg)) drop-shadow(0 5px 5px #0e082a50)}
 .avatars{grid-template-columns:repeat(4,minmax(0,1fr))}
 .avatars label{position:relative;display:flex;align-items:center;justify-content:center;min-width:0}
 .avatars input[type=radio]{inset:0;width:100%;height:100%;margin:0}
 .versus .portraitSprite{max-width:49%}
-.floorSelect .area:disabled{opacity:.68}
-.floorSelect .area:disabled:after{background:linear-gradient(0deg,#0d0a22ec,#100c2577)}
 .trail+.notice{margin-bottom:16px;border-radius:12px}
 .avatars label:focus-within{outline:2px solid var(--accent)}
 @media(min-width:941px){
@@ -79,34 +119,41 @@
   .hunt{padding:16px}
   .expeditions{gap:14px}
   .huntActions button{font-size:13px}
-  .floorSelect .area{padding:13px}
 }
 @media(max-width:775px){
+  .atlasBanner{padding:17px 19px;flex-wrap:wrap}
+  .mapActions{margin-left:auto}
+  .preyRow{gap:10px}
+  .preyRow .portraitSprite{width:50px}
+  .preyRow .expand{font-size:14px}
+  .preyRow small,.preyRow .cleared{font-size:12px}
   .expeditions{grid-template-columns:1fr}
-  .floorSelect{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-  .floorSelect .area{height:100px;padding:11px}
-  .floorSelect .area b{font-size:16px}
-  .floorSelect .kicker{letter-spacing:.5px;font-size:10px;gap:3px}
   .trail{margin:20px 0 14px}
-  .trail .expand{flex-basis:220px}
   .contact{gap:10px}
   .contact .friendActions{width:100%}
   .community .pad{padding:16px}
   .friendActions button{flex:1;padding-inline:10px}
 }
 @media(max-width:530px){
+  .floorMap{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .floorMap .area{padding:8px;height:110px}
+  .floorMap .area b{font-size:15px}
+  .floorMap .kicker{font-size:10px;letter-spacing:1px}
+  .mapActions{width:100%}
+  .mapActions button[data-act="floors"]{flex:1}
+  .mapActions .glass{font-size:13px;padding:10px}
+  .atlasBanner:after{background:linear-gradient(90deg,#090e1fda,transparent),linear-gradient(0deg,#0d092397,transparent)}
+  .preyRow{gap:7px}
+  .preyRow>svg{display:none}
   nav button,.atHome nav button{font-size:clamp(9px,2.55vw,11px);flex:auto}
-  .floorSelect .area{padding:8px;height:93px}
-  .floorSelect .area b{font-size:14px;overflow-wrap:anywhere}
   .hunt h2,.community h2{font-size:18px}
-  .prey{font-size:14px;gap:8px}
   .friendActions,.huntActions{gap:6px}
   .friendActions button,.worldActions button,#friendForm button{padding:10px 8px;font-size:13px;gap:5px}
   #friendForm input{padding:10px;font-size:14px}
   .friendStats{grid-template-columns:1fr}
 }
 @media(max-width:390px){
-  .floorSelect .kicker svg,.friendActions svg,.huntActions button svg{display:none}
+  .friendActions svg,.huntActions button svg{display:none}
   .destination .recovery{gap:4px;font-size:11px}
   .heroCard:has(.personal){width:55%}
 }

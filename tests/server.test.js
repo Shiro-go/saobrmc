@@ -43,7 +43,8 @@ test('Serveur privé, session, persistance, concurrence et filtrage des fichiers
   }
   eq.equal((await fetch(root+'/data/game.db')).status,404)
   eq.equal((await fetch(root+'/server.js')).status,404)
-  for(const [path,type] of [['home.css','text/css'],['home.js','application/javascript'],
+  for(const [path,type] of [['home.css','text/css'],['home.js','application/javascript'],['world.js','application/javascript'],
+    ['art/frames/sovereign_strike.png','image/png'],['art/zone15.webp','image/webp'],
     ['expedition.css','text/css'],['community.js','application/javascript'],['expedition.js','application/javascript'],
     ['motion.css','text/css'],['motion.js','application/javascript'],['art/frames/aube_block.png','image/png'],
     ...['camp','travelers','slime','activities'].map(name=>['art/'+name+'.webp','image/webp'])]){
@@ -107,8 +108,13 @@ test('Salon coopératif et fin de rencontre',async t=>{
   await a.action({type:'host',zone:0});await b.action({type:'join',code:a.room.code})
   await a.action({type:'launch'});await b.get()
   while(!a.room.fight.end){
+    const F=require('../web/fight'),intent=F.intent(a.room.fight)
+    eq.equal(intent,F.intent(b.room.fight))
+    eq.equal(a.room.fight.units.at(-1).slots,undefined)
     await a.action({type:'move',id:0});await b.action({type:'move',id:0})
     await a.get()
+    const mob=a.room.fight.playback.actions.find(e=>e.actor===2)
+    if(mob)eq.equal(mob.move,intent)
   }
   eq.equal(a.player.wins[a.room.fight.id],1);eq.equal(b.player.wins[a.room.fight.id],1)
   eq.equal(a.room.fight.round,b.room.fight.round)
@@ -213,7 +219,8 @@ test('Invitation directe, destinataire vérifié et nouvelle chasse par vote una
   await b.action({type:'ready'})
   await a.get()
   eq.equal(a.room.fight.round,1)
-  eq.equal(a.room.fight.id,1-first)
+  eq.notEqual(a.room.fight.id,first)
+  eq.ok(require('../web/catalog').areas[0].prey.includes(a.room.fight.id))
   eq.equal(a.room.fight.units[0].hp,a.room.fight.units[0].max-injury)
   await b.action({type:'exit'})
   await a.get()
@@ -315,4 +322,57 @@ test('Une entrée par code retire l’invitation en attente du salon',async t=>{
   await a.get()
   eq.deepEqual(a.room.pending,[])
   eq.deepEqual(b.social.invites,[])
+})
+test('Migration SQLite des paliers, reprise en coop et victoire commune sur un nouveau boss',async t=>{
+  const fs=require('node:fs'),path=require('node:path')
+  const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'brmc-world-'))
+  const file=path.join(dir,'game.db')
+  const {client,restart}=await setup(t,45000,file)
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
+  const a=await client('Alpha'),b=await client('Bravo')
+  const {DatabaseSync}=require('node:sqlite')
+  function seed(update){
+    const db=new DatabaseSync(file)
+    try{
+      for(const player of [a,b]){
+        const p=structuredClone(player.player)
+        update(p)
+        db.prepare('UPDATE players SET state=? WHERE id=?').run(JSON.stringify(p),player.social.id)
+      }
+    }finally{db.close()}
+  }
+  seed(p=>{p.wins=Array(9).fill(1);p.stage=2;p.bag=[0,6,7,8]})
+  await restart()
+  await a.get();await b.get()
+  for(const client of [a,b]){
+    eq.equal(client.player.stage,3)
+    eq.equal(client.player.wins.length,90)
+    eq.deepEqual(client.player.bag,[0,6,7,8])
+    await client.action({type:'host',zone:3,boss:true},400)
+  }
+  const area=require('../web/world').areas[3]
+  seed(p=>{
+    p.battleXP=16000
+    for(const id of area.prey)p.wins[id]=1
+  })
+  await a.action({type:'host',zone:3,boss:true})
+  await b.action({type:'join',code:a.room.code})
+  await a.action({type:'launch'})
+  await restart();await a.get();await b.get()
+  eq.equal(b.room.fight.id,area.boss)
+  eq.equal(b.room.fight.units.at(-1).name,'Tortue des abysses')
+  while(!a.room.fight.end){
+    const fight=a.room.fight,intent=require('../web/fight').intent(fight)
+    const id=[2,4,8].includes(intent)?3:intent===3?5:fight.units.at(-1).open>=fight.round?2:1
+    await a.action({type:'move',id})
+    await b.action({type:'move',id})
+    await a.get()
+  }
+  eq.equal(a.room.fight.victor,'team')
+  eq.equal(a.player.stage,4)
+  eq.equal(b.player.stage,4)
+  eq.equal([a,b].filter(c=>c.player.bag.includes(area.drop)).length,1)
+  await a.action({type:'ready'});await b.action({type:'ready'})
+  eq.ok(area.prey.includes(b.room.fight.id))
+  eq.equal(b.room.id,area.prey[0])
 })

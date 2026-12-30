@@ -66,13 +66,13 @@ function takeTurn(b,index=0){
 function startHunt(s,id){
   const now=Math.max(Date.now(),s.restUntil||0)
   if(s.injury||s.fatigue)F.apply(s,{type:'camp'},G.day(),now)
-  F.apply(s,{type:'fight',zone:Math.floor(id/3),boss:id%3===2},G.day(),now+F.restMs,()=>0)
+  F.apply(s,{type:'fight',zone:F.floorOf(id),boss:F.isBoss(id)},G.day(),now+F.restMs,()=>0)
   eq.equal(s.fight.id,id)
 }
 test('Reprise d’un combat et progression du palier 1',()=>{
   let s=p()
   eq.throws(()=>F.apply(s,{type:'fight',zone:0,boss:true}))
-  for(let id=0;id<3;id++){
+  for(const id of [...A.areas[0].prey,A.areas[0].boss]){
     startHunt(s,id)
     while(!s.fight.end){
       s=JSON.parse(JSON.stringify(s))
@@ -87,7 +87,7 @@ test('Reprise d’un combat et progression du palier 1',()=>{
 })
 test('Boss coop à quatre, un seul objet pour le dernier coup',()=>{
   const all=Array.from({length:4},p)
-  all.forEach(s=>{s.wins[0]++;s.wins[1]++})
+  for(const s of all)for(const id of A.areas[0].prey)s.wins[id]++
   const b=F.encounter(all,2)
   while(!b.end)F.resolve(b,all.map((_,i)=>takeTurn(b,i)))
   eq.equal(b.victor,'team')
@@ -112,13 +112,13 @@ test('Une quête future peut être prévue mais pas validée en avance',()=>{
   log(s,6,20,d)
   eq.ok(G.progress(s,d).realXP>0)
 })
-test('Les trois paliers sont franchissables, le dernier reste accessible',()=>{
+test('Les trois premiers paliers sont franchissables et débloquent la Côte d’Opale',()=>{
   const s=p()
   for(let i=0;i<20;i++)log(s,1,30,G.offset(start,i))
   F.apply(s,{type:'buy',id:2})
   F.apply(s,{type:'equip',id:2})
   F.apply(s,{type:'job',id:1})
-  for(let id=0;id<9;id++){
+  for(const area of A.areas.slice(0,3))for(const id of [...area.prey,area.boss]){
     startHunt(s,id)
     while(!s.fight.end){
       const u=s.fight.units[0]
@@ -128,7 +128,7 @@ test('Les trois paliers sont franchissables, le dernier reste accessible',()=>{
     F.apply(s,{type:'close'})
     if(s.gold>=12)F.apply(s,{type:'potion'})
   }
-  eq.equal(s.stage,2)
+  eq.equal(s.stage,3)
   eq.ok([6,7,8].every(id=>s.bag.includes(id)))
 })
 test('Les gains dépendent du domaine, du volume des 28 derniers jours et de la régularité',()=>{
@@ -168,15 +168,17 @@ test('Choix du palier, tirage et priorité aux espèces encore à vaincre',()=>{
   const s=p(),a=p()
   eq.throws(()=>F.apply(s,{type:'fight',id:1}))
   for(const zone of [-1,1,2,3,0.5])eq.throws(()=>F.apply(s,{type:'fight',zone}))
-  for(const id of [0,1]){
+  for(const [index,id] of A.areas[0].prey.entries()){
     const hero=p()
-    F.apply(hero,{type:'fight',zone:0,id:1-id},start,100,()=>id)
+    F.apply(hero,{type:'fight',zone:0,id:1-id},start,100,count=>{eq.equal(count,5);return index})
     eq.equal(hero.fight.id,id)
   }
   s.wins[0]=1
   eq.equal(F.hunt([a,s],0,100,()=>0).id,1)
   eq.throws(()=>F.apply(s,{type:'fight',zone:0,boss:true}))
   s.wins[1]=1
+  eq.throws(()=>F.apply(s,{type:'fight',zone:0,boss:true}))
+  for(const id of A.areas[0].prey)s.wins[id]=1
   eq.equal(F.hunt([s],0,100,()=>0).id,0)
   eq.throws(()=>F.hunt([s,a],2,100))
   F.apply(s,{type:'fight',zone:0,boss:true})

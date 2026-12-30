@@ -105,7 +105,7 @@ function friends(){
 function friendCard(id){
   const p=community.friends.find(p=>p.id===id)
   if(!p)return
-  modal('Fiche de joueur',`${friendName(p)}<p>Palier ${p.stage+1} · ${areas[p.stage][0]}</p>
+  modal('Fiche de joueur',`${friendName(p)}<p>Palier ${p.stage+1} · ${areas[p.stage].name}</p>
     <div class="friendStats">${stats.map(([name,icon,color],i)=>'<div class="row"><span style="color:'+color+'">'+ico(icon)+'</span>'+name+'<b class="push">'+p.values[i]+'</b></div>').join('')}</div>
     <p>${p.worn.map(i=>gear[i][0]).join(' · ')}</p>
     <div class="friendActions">${button('friendHunt','Inviter à chasser','primary',id)}${button('friendDuel','Duel','secondary',id)}</div>
@@ -116,7 +116,7 @@ function friendHunt(id){
   const f=community.friends.find(p=>p.id===id)
   if(!f)return
   modal('Inviter '+esc(f.name),`<p>Choisis un palier accessible à tous les deux. L’adversaire sera tiré au départ.</p>
-    ${areas.slice(0,Math.min(f.stage,player.stage)+1).map(([name],floor)=>button('sendHunt',ico('MapPin')+' Palier '+(floor+1)+' · '+name,'item row',floor,'data-uid="'+id+'"')).join('')}`)
+    ${areas.slice(0,Math.min(f.stage,player.stage)+1).map(({name},floor)=>button('sendHunt',ico('MapPin')+' Palier '+(floor+1)+' · '+name,'item row',floor,'data-uid="'+id+'"')).join('')}`)
 }
 function chooseInvite(){
   const list=community.friends.filter(p=>!room.members.includes(p.id)&&!room.pending.includes(p.id))

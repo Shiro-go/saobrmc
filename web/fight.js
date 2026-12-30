@@ -12,12 +12,26 @@ const Fight = ((A,G)=>{
     ['Percée astrale',42,1,1.65,'Ignore la moitié de la défense','Sparkles'],
     ['Potion',0,7,0,'Soigne 30 % des PV','FlaskRound']
   ]
+  const floorOf=id=>A.enemies[id].floor
+  const areaOf=id=>A.areas[floorOf(id)]
+  const isBoss=id=>!!A.enemies[id]?.boss
+  const countWins=(p,floor)=>A.areas[floor].prey.filter(id=>p.wins[id]>0).length
   function monster(id,size=1){
-    const floor=Math.floor(id/3), rank=id%3
-    const max=Math.round([460,650,840,800,990,1110,1130,1290,1490][id]*(1+(size-1)*.84))
-    return {name:A.areas[floor][rank+2],sprite:[4,5,6,7,8,9,8,10,11][id],
-      max,hp:max,sp:100,energy:100,lv:1+id*2,agi:34+rank*5+floor*3,slots:[0,1,2,3,4,5],
-      attack:Math.round((77+id*10+rank*6)*(rank===2?1.03:1.12)),def:90+id*15,technique:1,precision:1.2,skills:Array(9).fill(0),pots:0}
+    const {name,sprite,floor,rank,pattern,hue,boss}=A.enemies[id]
+    // Les deux premières espèces et les boss d'origine gardent leurs réserves.
+    const extra=Math.max(0,floor-2)
+    const common=[460,800,1130][floor]??1130+extra*128
+    const elite=[650,990,1290][floor]??1290+extra*136
+    const guardian=[840,1110,1490][floor]??1490+extra*178
+    const tier=[0,1,.45,.65,.85,2][rank]
+    const hp=boss?guardian:Math.round(common+(elite-common)*tier)
+    const max=Math.round(hp*(1+(size-1)*.84))
+    const lv=1+Math.min(floor,2)*6+extra*2+Math.round(tier*2)
+    const agi=Math.round(34+tier*5+Math.min(floor,2)*3+extra*1.6)
+    const attack=Math.round((77+Math.min(floor,2)*30+extra*12+tier*16)*(boss?1.03:1.12))
+    const def=Math.round(90+Math.min(floor,2)*45+extra*12+tier*15)
+    return {name,sprite,hue,pattern,max,hp:max,sp:100,energy:100,lv,agi,attack,def,
+      slots:[...new Set([...A.patterns[pattern],5])],technique:1,precision:1.2,skills:Array(9).fill(0),pots:0}
   }
   const restMs=10*60*1000
   const resting=(p,now=Date.now())=>Math.max(0,(p.restUntil||0)-now)
@@ -27,23 +41,25 @@ const Fight = ((A,G)=>{
     p.injury=0;p.fatigue=0
   }
   function unlocked(p,id){
-    return Number.isInteger(id)&&id>=0&&id<9&&Math.floor(id/3)<=p.stage&&
-      (id%3!==2||p.wins[id]>0||(p.wins[id-1]>0&&p.wins[id-2]>0))
+    if(!Number.isInteger(id)||!A.enemies[id]||floorOf(id)>p.stage)return false
+    return !isBoss(id)||p.wins[id]>0||!!p.legacyBosses?.includes(id)||areaOf(id).prey.every(key=>p.wins[key]>0)
   }
   const canEnter=(p,id,now=Date.now())=>!resting(p,now)&&unlocked(p,id)
   function destination(p,a,now=Date.now()){
-    const zone=G.integer(a.zone,0,2)
-    const id=zone*3+(a.boss===true?2:0)
+    const area=A.areas[G.integer(a.zone,0,A.areas.length-1)]
+    const id=a.boss===true?area.boss:area.prey[0]
     G.requireThat(!resting(p,now),'Repos en cours. Tu peux toujours faire tes activités ou un duel.')
     G.requireThat(unlocked(p,id),'Ce palier ou ce boss est verrouillé.')
     return id
   }
-  // Le serveur ne tire la rencontre qu'au départ du groupe, jamais à la création du salon.
-  function hunt(players,id,now=Date.now(),roll=()=>Math.floor(Math.random()*2)){
-    if(id!==-1&&id%3!==2){
-      const base=3*Math.floor(id/3)
-      const missing=[0,1].map(rank=>players.filter(p=>!p.wins[base+rank]).length)
-      id=base+(missing[0]===missing[1]?roll():Number(missing[1]>missing[0]))
+  // Favorise l'espèce manquante pour le plus de joueurs, puis tire parmi les ex æquo.
+  function hunt(players,id,now=Date.now(),roll=n=>Math.floor(Math.random()*n)){
+    if(id!==-1&&!isBoss(id)){
+      const {prey}=areaOf(id)
+      const missing=prey.map(key=>players.filter(p=>!p.wins[key]).length)
+      const most=Math.max(...missing)
+      const pool=prey.filter((_,i)=>missing[i]===most)
+      id=pool.length===1?pool[0]:pool[roll(pool.length)]
     }
     return encounter(players,id,now)
   }
@@ -58,9 +74,11 @@ const Fight = ((A,G)=>{
     return {id,units,round:1,log:[],end:false,victor:null,finisher:null}
   }
   function intent(b){
-    const foe=b.units.at(-1),cycle=b.id%3===2?[1,2,4,5,0,3,4]:[0,1,2,0,4,5]
+    // Les anciens combats gardent leur cycle. Les clients en coop ne reçoivent
+    // pas la liste des techniques équipées des autres unités.
+    const foe=b.units.at(-1),cycle=A.patterns[foe.pattern]||A.patterns[isBoss(b.id)?'colosse':'traque']
     const m=cycle[(b.round-1)%cycle.length]
-    return foe.sp<moves[m][1]?5:m
+    return foe.sp>=moves[m][1]?m:5
   }
   function available(u,m){
     return u.hp>0 && (m===9?u.pots>0:(u.slots.includes(m)||m===5)) && u.sp>=moves[m][1]
@@ -144,19 +162,20 @@ const Fight = ((A,G)=>{
     p.classes[p.job]+=(unit.used||[]).length
     if(win){
       const key=duel?'duel':b.id
+      const rank=duel?0:A.enemies[b.id].rank
       const times=p.history.filter(h=>h.d===date&&h.key===key&&h.win).length
       const earned=p.history.filter(h=>h.d===date).reduce((sum,h)=>sum+h.xp,0)
-      r.xp=Math.max(0,Math.min(40-earned,Math.floor((duel?6:[4,9,30][b.id%3])/(1+times))))
+      r.xp=Math.max(0,Math.min(40-earned,Math.floor((duel?6:[4,9,6,7,8,30][rank])/(1+times))))
       p.battleXP+=r.xp
       if(duel)p.duels++
       else{
-        const floor=Math.floor(b.id/3)
+        const floor=floorOf(b.id),area=A.areas[floor]
         p.wins[b.id]++
-        r.coins=Math.round([9,17,40][b.id%3]*(1+floor/2)*(1+Math.max(0,unit.luck-40)/200)/Math.sqrt(1+times))
-        if(b.id%3===2){
-          p.stage=Math.min(2,Math.max(p.stage,floor+1))
-          if(b.finisher===i&&!p.bag.includes(6+floor)){
-            r.item=6+floor;p.bag.push(r.item)
+        r.coins=Math.round([9,17,12,14,16,40][rank]*(1+floor/2)*(1+Math.max(0,unit.luck-40)/200)/Math.sqrt(1+times))
+        if(isBoss(b.id)){
+          if(p.stage===floor&&floor<A.areas.length-1)r.nextFloor=++p.stage
+          if(b.finisher===i&&!p.bag.includes(area.drop)){
+            r.item=area.drop;p.bag.push(r.item)
           }
         }
       }
@@ -175,7 +194,7 @@ const Fight = ((A,G)=>{
     }else if(a.type==='continue'){
       const b=p.fight
       G.requireThat(b?.end&&b.result?.win&&b.id>=0)
-      p.fight=hunt([p],3*Math.floor(b.id/3),now,roll)
+      p.fight=hunt([p],areaOf(b.id).prey[0],now,roll)
     }else if(a.type==='camp'){
       G.requireThat(!p.fight||p.fight.end)
       G.requireThat(p.injury||p.fatigue,'Tes réserves sont déjà pleines.')
@@ -192,6 +211,6 @@ const Fight = ((A,G)=>{
     p.revision++
     return p
   }
-  return {moves,monster,canEnter,unlocked,resting,restMs,destination,hunt,encounter,intent,available,resolve,reward,apply}
+  return {moves,monster,floorOf,areaOf,isBoss,countWins,canEnter,unlocked,resting,restMs,destination,hunt,encounter,intent,available,resolve,reward,apply}
 })(...(typeof module!=='undefined'?[require('./catalog.js'),require('./core.js')]:[Atlas,Game]))
 if(typeof module!=='undefined')module.exports=Fight

@@ -21,7 +21,7 @@ function add(){
 let draft=null
 
 function home(){
-  const [region,place]=areas[player.stage]
+  const {name:region,place}=areas[player.stage]
   return `<div class="camp">
     <section class="vista" aria-label="Campement">
       <div class="scenery" aria-hidden="true">

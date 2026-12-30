@@ -14,8 +14,9 @@ const assert=Game.requireThat
 const secret=bytes=>randomBytes(bytes).toString('hex')
 const digest=s=>createHash('sha256').update(s).digest('hex')
 const lifetime=86400000*14
-const publicFiles=new Map(['index.html','web/style.css','web/home.css','web/app.js','web/home.js','web/catalog.js','web/core.js',
+const publicFiles=new Map(['index.html','web/style.css','web/home.css','web/app.js','web/home.js','web/world.js','web/catalog.js','web/core.js',
   'web/icons.js','web/fight.js','web/motion.js','web/motion.css','web/community.js','web/expedition.js','web/expedition.css',...Motion.files,
+  ...require('./web/world').areas.slice(3).map((_,i)=>'web/art/zone'+(i+4)+'.webp'),
   'web/lucide-LICENSE.txt',...['sky','camp','activities','travelers','slime','valley','items','heroes'].map(s=>'web/art/'+s+'.webp')]
   .map(path=>['/'+path,readFileSync(join(__dirname,path))]))
 // Seule la page servie par Node requiert un compte, même si l’API tarde à répondre.
@@ -56,7 +57,7 @@ function startServer({file,invite,secure=false,turnTime=45000}){
     CREATE TABLE IF NOT EXISTS rooms(code TEXT PRIMARY KEY, state TEXT NOT NULL);
   `)
   const sql=s=>db.prepare(s)
-  const read=id=>JSON.parse(sql('SELECT state FROM players WHERE id=?').get(id).state)
+  const read=id=>Game.upgrade(JSON.parse(sql('SELECT state FROM players WHERE id=?').get(id).state))
   function write(id,player){
     player.revision++
     sql('UPDATE players SET state=? WHERE id=?').run(JSON.stringify(player),id)
@@ -67,7 +68,7 @@ function startServer({file,invite,secure=false,turnTime=45000}){
   function load(code){const row=sql('SELECT state FROM rooms WHERE code=?').get(code);return row?JSON.parse(row.state):null}
 
   const social=require('./social')(db,read,load)
-  const roll=()=>randomInt(2)
+  const roll=count=>randomInt(count)
   const canContinue=r=>r.fight?.end&&r.fight.victor==='team'&&r.id>=0&&
     r.ids.every(uid=>current(uid)===r.code&&!Fight.resting(read(uid)))
   function stakes(r){
@@ -207,7 +208,7 @@ function startServer({file,invite,secure=false,turnTime=45000}){
       r.ready[me]=!r.ready[me]
       write(id,p)
       if(r.ready.every(Boolean)){
-        r.id=Math.floor(r.id/3)*3
+        r.id=Fight.areaOf(r.id).prey[0]
         r.fight=Fight.hunt(r.ids.map(read),r.id,Date.now(),roll)
         r.until=Date.now()+turnTime
         r.picks=r.ids.map(()=>null)

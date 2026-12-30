@@ -2,14 +2,14 @@
 
 // Les indices correspondent aux avatars et aux monstres des sauvegardes.
 const Motion=(()=>{
-  const names=['aube','braise','sylve','azur','slime','wolf','golem','bat','skeleton','griffin','knight','dragon']
+  const names=(typeof module!=='undefined'?require('./world.js'):World).sprites
   const camp=['camp_1','camp_2','camp_3','camp_4']
   const poses=['idle_1','idle_2','block','strike']
   const hero=[...poses,'idle_3','idle_4','hurt','dodge','windup','raise','finish']
   const path=(id,pose)=>'web/art/frames/'+names[id]+'_'+pose+'.png'
   const files=names.flatMap((_,i)=>(i<4?[...hero,...camp]:poses).map(p=>path(i,p)))
   const frame=(id,pose)=>{
-    const file=path(id,pose)
+    const file=path(id,id>=4&&pose==='dodge'?'block':pose)
     return typeof offlineFrames==='undefined'?file:offlineFrames[file]
   }
   const enabled=()=>typeof requestAnimationFrame==='function'&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -72,7 +72,7 @@ const Motion=(()=>{
       const pose=hp?'idle_1':u.sprite<4?'hurt':'block'
       const classes=['combatant',right?'right':'',right&&u.sprite<4?'mirror':'',ally>=0?'support':'',hp?'':'down']
       return '<div class="'+classes.join(' ')+'" style="--pos:'+pos+'%;--lane:'+(ally<0?0:ally+1)+'" data-actor="'+i+'">'+
-        '<img alt="" draggable="false" data-sprite="'+u.sprite+'" '+(hp?'data-cycle="fight"':'')+' src="'+frame(u.sprite,pose)+'">'+
+        '<img alt="" draggable="false" style="--hue:'+(u.hue||0)+'deg" data-sprite="'+u.sprite+'" '+(hp?'data-cycle="fight"':'')+' src="'+frame(u.sprite,pose)+'">'+
         (u.sprite===2?'<i class="bolt" hidden></i>':'')+
         (playing?'<canvas width="192" height="192"></canvas><b class="hitText"></b>':'')+'</div>'
     })
